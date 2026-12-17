@@ -332,6 +332,85 @@ test("Settings saves the PC performance profile and recommends one for this PC",
     await expect(balanced).toHaveAttribute("aria-pressed", "false");
     await balanced.click();
     await expect.poll(rejectedSaves).toBe(2);
+
+    // Saves that take a while and echo the payload back, like main does. The first
+    // `okSaves` succeed and the rest are rejected. `done` counts replies sent.
+    await evaluateInMain(
+      harness.app,
+      ({ ipcMain }, channel) => {
+        const scope = globalThis as unknown as {
+          scanSaves: { sent: string[]; done: number; delayMs: number; okSaves: number };
+        };
+        scope.scanSaves = { sent: [], done: 0, delayMs: 0, okSaves: Infinity };
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, async (_event, payload: { scanProfile: string }) => {
+          const saves = scope.scanSaves;
+          saves.sent.push(payload.scanProfile);
+          const nth = saves.sent.length;
+          await new Promise((resolve) => setTimeout(resolve, saves.delayMs));
+          saves.done += 1;
+          if (nth > saves.okSaves) throw new Error("save rejected");
+          return { ...payload };
+        });
+      },
+      OVERLAY_SET_SETTINGS,
+    );
+    const configureSaves = (delayMs: number, okSaves: number) =>
+      evaluateInMain(
+        harness.app,
+        (_modules, config) => {
+          const scope = globalThis as unknown as {
+            scanSaves: { sent: string[]; done: number; delayMs: number; okSaves: number };
+          };
+          scope.scanSaves = { sent: [], done: 0, delayMs: config.delayMs, okSaves: config.okSaves };
+        },
+        { delayMs, okSaves },
+      );
+    const sentProfiles = () =>
+      evaluateInMain(harness.app, () => {
+        const saves = (globalThis as unknown as { scanSaves: { sent: string[]; done: number } })
+          .scanSaves;
+        return { sent: [...saves.sent], done: saves.done };
+      });
+    // Every save sent has been answered, so the next case starts from a quiet app.
+    const settled = async () => {
+      const { sent, done } = await sentProfiles();
+      return sent.length === done ? sent : null;
+    };
+    const pressed = (value: string) =>
+      expect(row.locator(`[data-segment-value="${value}"]`)).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+
+    // Rapid reversal: the control returns to the profile it started on before the
+    // first save lands, and the last click is still the one that gets saved.
+    await configureSaves(400, 1000);
+    await balanced.click();
+    await row.locator('[data-segment-value="low"]').click();
+    await pressed("low");
+    await expect.poll(async () => (await settled())?.at(-1)).toBe("low");
+    await pressed("low");
+    await expect(row.locator('[data-segment-value="balanced"]')).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    // A save that succeeds followed by one that fails leaves the control on the
+    // profile main kept, not on the older stored one.
+    await configureSaves(400, 1);
+    await balanced.click();
+    await row.locator('[data-segment-value="high"]').click();
+    await expect.poll(async () => (await settled())?.length).toBe(2);
+    await pressed("balanced");
+    await expect(row.locator('[data-segment-value="high"]')).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await expect(row.locator('[data-segment-value="low"]')).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   } finally {
     await closeElectronTestHarness(harness);
   }

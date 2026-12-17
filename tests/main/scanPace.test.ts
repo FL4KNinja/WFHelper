@@ -7,7 +7,12 @@ import {
   SCAN_PROFILES,
   SCAN_REST_RATIO,
 } from "../../config/shared/scanProfile";
-import { createScanPacer, MAX_REST_MS, setScanProfile } from "../../services/scanPace";
+import {
+  createScanPacer,
+  MAX_REST_MS,
+  MIN_SLEEP_MS,
+  setScanProfile,
+} from "../../services/scanPace";
 
 function fakeClock() {
   let t = 0;
@@ -23,6 +28,32 @@ function fakeClock() {
     },
     sleeps,
   };
+}
+
+/** A clock whose sleep rounds up to whole milliseconds, the way setTimeout does. */
+function nodeLikeClock() {
+  const clock = fakeClock();
+  let slept = 0;
+  return {
+    ...clock,
+    sleep: async (ms: number) => {
+      const actual = Math.max(1, Math.ceil(ms));
+      slept += actual;
+      clock.work(actual);
+    },
+    slept: () => slept,
+  };
+}
+
+async function thousandTinyReads(profile: "high" | "balanced" | "low") {
+  setScanProfile(profile);
+  const clock = nodeLikeClock();
+  const pacer = createScanPacer(clock.now, clock.sleep);
+  for (let i = 0; i < 1000; i++) {
+    clock.work(0.1);
+    await pacer.rest();
+  }
+  return clock;
 }
 
 afterEach(() => setScanProfile(DEFAULT_SCAN_PROFILE));
@@ -65,6 +96,30 @@ describe("scan pacer", () => {
     clock.work(10_000);
     await pacer.rest();
     expect(clock.sleeps).toEqual([MAX_REST_MS]);
+  });
+
+  it("does not over-rest on thousands of sub-millisecond reads", async () => {
+    // 1,000 reads of 0.1 ms is 100 ms of work: 300 ms of rest on low, 100 on balanced.
+    expect(Math.abs((await thousandTinyReads("low")).slept() - 300)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await thousandTinyReads("balanced")).slept() - 100)).toBeLessThanOrEqual(2);
+    const high = await thousandTinyReads("high");
+    expect(high.sleeps).toEqual([]);
+    expect(high.slept()).toBe(0);
+  });
+
+  it("skips rests shorter than the sleep floor and carries them forward", async () => {
+    setScanProfile("balanced");
+    const clock = fakeClock();
+    const pacer = createScanPacer(clock.now, clock.sleep);
+    clock.work(0.4);
+    await pacer.rest();
+    clock.work(0.4);
+    await pacer.rest();
+    expect(clock.sleeps).toEqual([]);
+    clock.work(0.4);
+    await pacer.rest();
+    expect(clock.sleeps).toHaveLength(1);
+    expect(clock.sleeps[0]).toBeGreaterThanOrEqual(MIN_SLEEP_MS);
   });
 
   it("picks up a profile change in a scan already running", async () => {

@@ -21,17 +21,31 @@ interface ScanPacer {
   rest(): Promise<void>;
 }
 
+/** setTimeout cannot wait less than this: Node rounds shorter delays up to 1 ms.
+ *  Rests smaller than it are carried forward instead of slept. */
+export const MIN_SLEEP_MS = 1;
+
+const clampBalance = (ms: number) => Math.max(-MAX_REST_MS, Math.min(MAX_REST_MS, ms));
+
 /** The profile is read on every rest, so a change applies to a scan in flight. */
 export function createScanPacer(
   now: () => number = () => performance.now(),
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
 ): ScanPacer {
   let since = now();
+  // Rest still owed. A sleep that ran long leaves it negative, which pays for later rests.
+  let owed = 0;
   return {
     async rest() {
       const ratio = SCAN_REST_RATIO[profile];
-      const worked = now() - since;
-      if (ratio > 0 && worked > 0) await sleep(Math.min(MAX_REST_MS, worked * ratio));
+      if (ratio > 0) {
+        owed = clampBalance(owed + Math.max(0, now() - since) * ratio);
+        if (owed >= MIN_SLEEP_MS) {
+          const start = now();
+          await sleep(owed);
+          owed = clampBalance(owed - (now() - start));
+        }
+      }
       since = now();
     },
   };

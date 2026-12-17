@@ -216,16 +216,33 @@
     }
   }
 
+  // The profile main last confirmed. The store is stale while a save is in flight, so
+  // clicks and reverts compare with this instead.
+  let committedScanProfile: ScanProfile = $overlaySettings.scanProfile;
+  let wantedScanProfile: ScanProfile | null = null;
+  let scanProfileSaving = false;
+
   async function selectScanProfile(next: ScanProfile): Promise<void> {
-    // Compare with the saved value, not the form: after a failed save the form still
-    // shows the rejected profile, and clicking it again has to retry.
-    if ($overlaySettings.scanProfile === next) return;
     form.scanProfile = next;
-    await save();
-    // A rejected save leaves the form on the profile main refused; show the saved one,
-    // unless a newer selection has already replaced this one.
-    if (form.scanProfile === next && $overlaySettings.scanProfile !== next) {
-      form.scanProfile = $overlaySettings.scanProfile;
+    wantedScanProfile = next;
+    if (scanProfileSaving) return; // the running loop picks it up
+    scanProfileSaving = true;
+    try {
+      while (wantedScanProfile !== null) {
+        const target = wantedScanProfile;
+        wantedScanProfile = null;
+        if (target === committedScanProfile) continue;
+        // The previous save's response rewrote the form; put the click back before it is sent.
+        form.scanProfile = target;
+        if (await save()) {
+          committedScanProfile = target;
+        } else if (wantedScanProfile === null) {
+          // Main refused it: show what it kept, so picking the option again retries.
+          form.scanProfile = committedScanProfile;
+        }
+      }
+    } finally {
+      scanProfileSaving = false;
     }
   }
 
@@ -468,6 +485,7 @@
 
   function applyToForm(s: OverlaySettingsFormInput): void {
     form = normalizeOverlayForm(s);
+    committedScanProfile = form.scanProfile;
     overlayScale = s.overlayScale ?? OVERLAY_DEFAULTS.overlayScale;
     windowScales = { ...(s.overlayWindowScales || {}) };
   }
@@ -658,29 +676,34 @@
     return normalizeOverlayForm(form);
   }
 
+  /** Resolves true when main accepted this payload, even if a newer save has since
+   *  been queued, and false when it rejected it. */
   function queueSave(
     payload: ReturnType<typeof currentOverlayPayload>,
     successMessage: string,
     failureMessage: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const revision = ++saveRevision;
-    saveQueue = saveQueue.then(async () => {
+    const result = saveQueue.then(async () => {
       try {
         const saved = await invoke("setOverlaySettings", payload);
-        if (revision !== saveRevision) return;
+        if (revision !== saveRevision) return true;
         if (saved) {
           applyOverlaySettingsResponse(saved);
           applyToForm($overlaySettings);
         }
         flashStatus(successMessage, false);
+        return true;
       } catch {
         if (revision === saveRevision) flashStatus(failureMessage, true);
+        return false;
       }
     });
-    return saveQueue;
+    saveQueue = result.then(() => {});
+    return result;
   }
 
-  function save(): Promise<void> {
+  function save(): Promise<boolean> {
     return queueSave(currentOverlayPayload(), $tr("settings.saved"), $tr("settings.saveFailed"));
   }
 
