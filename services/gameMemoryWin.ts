@@ -7,6 +7,7 @@ import {
   type ScannableRegion,
 } from "./gameMemoryAuthz";
 import { withScope } from "./logger";
+import { createScanPacer } from "./scanPace";
 import { enumProcessIds, exePathOfPid, isWarframeExePath } from "./win32Process";
 
 const log = withScope("gameMemoryWin");
@@ -314,6 +315,7 @@ export async function scanGameMemoryWin(
   const readerBytesBuf = Buffer.alloc(8);
   const ws = Buffer.alloc((CHUNK / PAGE_SIZE + 1) * WS_ENTRY_SIZE);
   let iterations = 0;
+  const pacer = createScanPacer();
   let firstOpenError: number | null = null;
 
   for (const pid of pids) {
@@ -373,6 +375,7 @@ export async function scanGameMemoryWin(
               }
               result.skippedBytes += len - resident;
             }
+            await pacer.rest();
             if (len <= OVERLAP) break;
             off += BigInt(len - OVERLAP);
             if (++iterations % 16 === 0) await new Promise((r) => setImmediate(r));

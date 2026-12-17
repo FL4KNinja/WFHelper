@@ -282,3 +282,30 @@ test.describe.serial("Setup overlay placement step", () => {
     await expect(page.locator("#sidebar")).toBeVisible({ timeout: 30_000 });
   });
 });
+
+test("Settings saves the PC performance profile and recommends one for this PC", async () => {
+  const harness = await launchElectronTestHarness("wf-scan-profile-");
+  try {
+    const { page } = harness;
+    await page.locator('#sidebar [data-view="settings"]').click();
+    const row = page.locator('[data-setting="scan-profile"]');
+    await expect(row.locator('[data-segment-value="high"]')).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.locator("[data-scan-profile-this-pc]")).toContainText("Recommended:");
+
+    await row.locator('[data-segment-value="low"]').click();
+    await expect(row.locator('[data-segment-value="low"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-scan-profile-desc]")).toContainText("four times");
+    await expect
+      .poll(async () => (await page.evaluate(() => window.api.getOverlaySettings())).scanProfile)
+      .toBe("low");
+    await row.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: test.info().outputPath("scan-profile.png"),
+    });
+  } finally {
+    await closeElectronTestHarness(harness);
+  }
+});

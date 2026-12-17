@@ -2,6 +2,7 @@
 import fs from "node:fs";
 
 import { withScope } from "./logger";
+import { createScanPacer } from "./scanPace";
 
 const log = withScope("gameMemory");
 
@@ -397,6 +398,7 @@ export async function scanGameMemoryLinux(visitor: MemoryScanVisitor): Promise<L
 
   const buf = Buffer.allocUnsafe(CHUNK);
   let chunkNo = 0;
+  const pacer = createScanPacer();
   let regions = 0;
   let bytes = 0;
   let maps: string[] = [];
@@ -417,6 +419,7 @@ export async function scanGameMemoryLinux(visitor: MemoryScanVisitor): Promise<L
         bytes += n;
         visitor.chunk(buf.subarray(0, n), addr, region);
         if (++chunkNo % 8 === 0) await new Promise((r) => setImmediate(r));
+        await pacer.rest();
       }
     }
   };

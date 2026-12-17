@@ -1,5 +1,6 @@
 import { WFM_AWAY_IDLE_MINUTES_DEFAULT } from "../shared/wfm";
 import type { BountyAlert } from "../shared/bountyAlerts";
+import { DEFAULT_SCAN_PROFILE, type ScanProfile } from "../shared/scanProfile";
 
 import type { RewardOverlayLayout } from "../shared/rewardOverlayLayout";
 import type { OverlayLayout, OverlayLayoutKind } from "../shared/overlayLayout";
@@ -98,6 +99,8 @@ export interface OverlaySettings {
   missionTrackingEnabled: boolean;
   /** Refresh inventory in the background; only applies to the helper source. */
   autoInventorySyncEnabled: boolean;
+  /** How hard game-memory scans may run; lower profiles rest between reads. */
+  scanProfile: ScanProfile;
   /** Save failed-scan OCR images (riven crops, reward scan-debug bundles); on unless opted out. */
   ocrDebugImagesEnabled: boolean;
   /** Refuse the legacy Windows injection vectors audio and overlay suites use.
@@ -185,6 +188,7 @@ export const OVERLAY_SETTINGS_DEFAULTS = Object.freeze({
   arbiTrackingEnabled: true,
   missionTrackingEnabled: false,
   autoInventorySyncEnabled: true,
+  scanProfile: DEFAULT_SCAN_PROFILE,
   ocrDebugImagesEnabled: true,
   blockThirdPartyInjection: true,
   // Off by default: closing the window has always quit, and an app that stays

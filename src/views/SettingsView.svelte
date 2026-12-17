@@ -77,6 +77,11 @@
   import type { InventorySource, OverlaySettings, OverlayWindowKey } from "../types/ipc.js";
   import type { InventoryExportError } from "../../config/shared/inventorySource.js";
   import {
+    SCAN_PROFILES,
+    type PcSpecs,
+    type ScanProfile,
+  } from "../../config/shared/scanProfile.js";
+  import {
     DEFAULT_SOURCE_CHANNELS,
     ROUTABLE_NOTIFICATION_SOURCES,
   } from "../../config/shared/notifications.js";
@@ -191,6 +196,31 @@
     label: $tr(option.labelKey),
   }));
   $: autoSyncApplies = inventorySource === "helper";
+
+  const SCAN_PROFILE_KEYS: Record<ScanProfile, { label: MessageKey; desc: MessageKey }> = {
+    high: { label: "settings.scanProfile.high", desc: "settings.scanProfile.highDesc" },
+    balanced: { label: "settings.scanProfile.balanced", desc: "settings.scanProfile.balancedDesc" },
+    low: { label: "settings.scanProfile.low", desc: "settings.scanProfile.lowDesc" },
+  };
+  $: scanProfileOptions = SCAN_PROFILES.map((value) => ({
+    value,
+    label: $tr(SCAN_PROFILE_KEYS[value].label),
+  }));
+  let pcSpecs: PcSpecs | null = null;
+
+  async function refreshPcSpecs(): Promise<void> {
+    try {
+      pcSpecs = (await invoke("getHelperStatus")).pcSpecs ?? null;
+    } catch {
+      // without specs the row just leaves out its recommendation
+    }
+  }
+
+  function selectScanProfile(next: ScanProfile): void {
+    if (form.scanProfile === next) return;
+    form.scanProfile = next;
+    autoSave();
+  }
 
   async function refreshInventorySource(): Promise<void> {
     try {
@@ -316,6 +346,7 @@
     "arbiTrackingEnabled",
     "missionTrackingEnabled",
     "autoInventorySyncEnabled",
+    "scanProfile",
     "ocrDebugImagesEnabled",
     "blockThirdPartyInjection",
     "keepRunningOnClose",
@@ -601,6 +632,7 @@
     await refreshDetectedUiScale();
     window.addEventListener("focus", refreshDetectedUiScale);
     await refreshInventorySource();
+    await refreshPcSpecs();
     await refreshChannels();
     discordPingDraft = channelState?.discordPingUserId ?? "";
   }
@@ -835,6 +867,31 @@
                   disabled={!autoSyncApplies}
                 />
               </SettingsRow>
+              <SettingsRow
+                as="div"
+                label={$tr("settings.scanProfile")}
+                hint={$tr("settings.scanProfileHint")}
+                dataSetting="scan-profile"
+                wrapControl
+              >
+                <SegmentedControl
+                  value={form.scanProfile}
+                  options={scanProfileOptions}
+                  onChange={selectScanProfile}
+                />
+              </SettingsRow>
+              <p class="text-xs leading-relaxed text-text-secondary" data-scan-profile-desc>
+                {$tr(SCAN_PROFILE_KEYS[form.scanProfile].desc)}
+                {#if pcSpecs}
+                  <span class="block" data-scan-profile-this-pc
+                    >{$tr("settings.scanProfileThisPc", {
+                      ram: String(Math.round(pcSpecs.ramGiB)),
+                      threads: String(pcSpecs.threads),
+                      profile: $tr(SCAN_PROFILE_KEYS[pcSpecs.recommendedScanProfile].label),
+                    })}</span
+                  >
+                {/if}
+              </p>
               <SettingsRow
                 as="div"
                 label={$tr("settings.exportInventory")}
