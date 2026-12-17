@@ -1,4 +1,5 @@
-/** How hard game-memory scans (inventory sync, mission rewards) may run.
+/** How hard the inventory-sync game-memory scans may run. Mission-reward reads are
+ *  not paced: their inventory copies live only ~20 s.
  *  To add a level, add it here and give it a label in the settings view. */
 export const SCAN_PROFILES = ["high", "balanced", "low"] as const;
 

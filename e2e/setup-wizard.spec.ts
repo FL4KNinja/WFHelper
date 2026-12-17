@@ -10,6 +10,7 @@ import {
   type Page,
 } from "@playwright/test";
 
+import { OVERLAY_SET_SETTINGS } from "../config/shared/ipcChannels";
 import { mainWindow } from "./mainWindow";
 import {
   closeElectronApp,
@@ -305,6 +306,32 @@ test("Settings saves the PC performance profile and recommends one for this PC",
     await page.screenshot({
       path: test.info().outputPath("scan-profile.png"),
     });
+
+    // A save main rejects puts the saved profile back, and picking it again retries.
+    await evaluateInMain(
+      harness.app,
+      ({ ipcMain }, channel) => {
+        const scope = globalThis as unknown as { rejectedScanSaves: number };
+        scope.rejectedScanSaves = 0;
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, () => {
+          scope.rejectedScanSaves += 1;
+          throw new Error("save rejected");
+        });
+      },
+      OVERLAY_SET_SETTINGS,
+    );
+    const rejectedSaves = () =>
+      evaluateInMain(harness.app, () => {
+        return (globalThis as unknown as { rejectedScanSaves: number }).rejectedScanSaves;
+      });
+    const balanced = row.locator('[data-segment-value="balanced"]');
+    await balanced.click();
+    await expect.poll(rejectedSaves).toBe(1);
+    await expect(row.locator('[data-segment-value="low"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(balanced).toHaveAttribute("aria-pressed", "false");
+    await balanced.click();
+    await expect.poll(rejectedSaves).toBe(2);
   } finally {
     await closeElectronTestHarness(harness);
   }

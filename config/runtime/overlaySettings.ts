@@ -99,7 +99,8 @@ export interface OverlaySettings {
   missionTrackingEnabled: boolean;
   /** Refresh inventory in the background; only applies to the helper source. */
   autoInventorySyncEnabled: boolean;
-  /** How hard game-memory scans may run; lower profiles rest between reads. */
+  /** How hard inventory-sync memory scans may run; lower profiles rest between reads.
+   *  Mission-reward reads ignore it. */
   scanProfile: ScanProfile;
   /** Save failed-scan OCR images (riven crops, reward scan-debug bundles); on unless opted out. */
   ocrDebugImagesEnabled: boolean;

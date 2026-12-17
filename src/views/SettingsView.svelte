@@ -216,10 +216,17 @@
     }
   }
 
-  function selectScanProfile(next: ScanProfile): void {
-    if (form.scanProfile === next) return;
+  async function selectScanProfile(next: ScanProfile): Promise<void> {
+    // Compare with the saved value, not the form: after a failed save the form still
+    // shows the rejected profile, and clicking it again has to retry.
+    if ($overlaySettings.scanProfile === next) return;
     form.scanProfile = next;
-    autoSave();
+    await save();
+    // A rejected save leaves the form on the profile main refused; show the saved one,
+    // unless a newer selection has already replaced this one.
+    if (form.scanProfile === next && $overlaySettings.scanProfile !== next) {
+      form.scanProfile = $overlaySettings.scanProfile;
+    }
   }
 
   async function refreshInventorySource(): Promise<void> {
