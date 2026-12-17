@@ -216,34 +216,14 @@
     }
   }
 
-  // The profile main last confirmed. The store is stale while a save is in flight, so
-  // clicks and reverts compare with this instead.
+  // The profile main last accepted. The store is stale while a save is in flight, so a
+  // failed save puts the row back to this.
   let committedScanProfile: ScanProfile = $overlaySettings.scanProfile;
-  let wantedScanProfile: ScanProfile | null = null;
-  let scanProfileSaving = false;
 
-  async function selectScanProfile(next: ScanProfile): Promise<void> {
+  function selectScanProfile(next: ScanProfile): void {
+    if (form.scanProfile === next) return;
     form.scanProfile = next;
-    wantedScanProfile = next;
-    if (scanProfileSaving) return; // the running loop picks it up
-    scanProfileSaving = true;
-    try {
-      while (wantedScanProfile !== null) {
-        const target = wantedScanProfile;
-        wantedScanProfile = null;
-        if (target === committedScanProfile) continue;
-        // The previous save's response rewrote the form; put the click back before it is sent.
-        form.scanProfile = target;
-        if (await save()) {
-          committedScanProfile = target;
-        } else if (wantedScanProfile === null) {
-          // Main refused it: show what it kept, so picking the option again retries.
-          form.scanProfile = committedScanProfile;
-        }
-      }
-    } finally {
-      scanProfileSaving = false;
-    }
+    autoSave();
   }
 
   async function refreshInventorySource(): Promise<void> {
@@ -320,7 +300,7 @@
       const saved = await invoke("getOverlaySettings");
       if (saved) {
         applyOverlaySettingsResponse(saved);
-        applyToForm($overlaySettings);
+        applyCommittedSettings();
       }
     } catch {
       flashStatus($tr("settings.saveFailed"), true);
@@ -483,9 +463,15 @@
   let form = normalizeOverlayForm(OVERLAY_DEFAULTS);
   let overlayScale = OVERLAY_DEFAULTS.overlayScale;
 
+  /** Loads the form from settings main has confirmed, so they also become the
+   *  profile a rejected save falls back to. */
+  function applyCommittedSettings(): void {
+    applyToForm($overlaySettings);
+    committedScanProfile = form.scanProfile;
+  }
+
   function applyToForm(s: OverlaySettingsFormInput): void {
     form = normalizeOverlayForm(s);
-    committedScanProfile = form.scanProfile;
     overlayScale = s.overlayScale ?? OVERLAY_DEFAULTS.overlayScale;
     windowScales = { ...(s.overlayWindowScales || {}) };
   }
@@ -653,7 +639,7 @@
         statusError = true;
       }
     }
-    applyToForm($overlaySettings);
+    applyCommittedSettings();
     await refreshDetectedUiScale();
     window.addEventListener("focus", refreshDetectedUiScale);
     await refreshInventorySource();
@@ -676,34 +662,33 @@
     return normalizeOverlayForm(form);
   }
 
-  /** Resolves true when main accepted this payload, even if a newer save has since
-   *  been queued, and false when it rejected it. */
   function queueSave(
     payload: ReturnType<typeof currentOverlayPayload>,
     successMessage: string,
     failureMessage: string,
-  ): Promise<boolean> {
+  ): Promise<void> {
     const revision = ++saveRevision;
-    const result = saveQueue.then(async () => {
+    saveQueue = saveQueue.then(async () => {
       try {
         const saved = await invoke("setOverlaySettings", payload);
-        if (revision !== saveRevision) return true;
+        committedScanProfile = saved?.scanProfile ?? payload.scanProfile;
+        if (revision !== saveRevision) return;
         if (saved) {
           applyOverlaySettingsResponse(saved);
           applyToForm($overlaySettings);
         }
         flashStatus(successMessage, false);
-        return true;
       } catch {
-        if (revision === saveRevision) flashStatus(failureMessage, true);
-        return false;
+        if (revision !== saveRevision) return;
+        // Main kept the old profile: show it, so picking the option again retries.
+        form.scanProfile = committedScanProfile;
+        flashStatus(failureMessage, true);
       }
     });
-    saveQueue = result.then(() => {});
-    return result;
+    return saveQueue;
   }
 
-  function save(): Promise<boolean> {
+  function save(): Promise<void> {
     return queueSave(currentOverlayPayload(), $tr("settings.saved"), $tr("settings.saveFailed"));
   }
 
@@ -1589,7 +1574,7 @@
               {/key}
               <WorkspaceSection
                 onCustomizationApplied={() => {
-                  applyToForm($overlaySettings);
+                  applyCommittedSettings();
                   customizationRevision += 1;
                 }}
               />

@@ -411,6 +411,41 @@ test("Settings saves the PC performance profile and recommends one for this PC",
       "aria-pressed",
       "false",
     );
+
+    // Another setting saved between profile clicks sends a whole-form snapshot. The
+    // last click must still be what main ends up with, and what the control shows.
+    await configureSaves(400, 1000);
+    const trackArbi = page.locator("label", { hasText: "Track arbitration and Profit-Taker runs" });
+    await row.locator('[data-segment-value="low"]').click();
+    await trackArbi.locator("input").click();
+    await row.locator('[data-segment-value="high"]').click();
+    await trackArbi.locator("input").click();
+    await row.locator('[data-segment-value="low"]').click();
+    await expect.poll(async () => (await settled())?.length).toBeGreaterThanOrEqual(1);
+    // The queue sends the next save right after a reply, so let it run dry.
+    await page.waitForTimeout(800);
+    await expect.poll(async () => (await settled())?.at(-1)).toBe("low");
+    await pressed("low");
+    await expect(row.locator('[data-segment-value="high"]')).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    // Reset Defaults moves the form to High before anything is saved. When that save
+    // fails, the row goes back to the profile main kept, and High can be picked again.
+    await configureSaves(0, 1000);
+    await row.locator('[data-segment-value="high"]').click();
+    await row.locator('[data-segment-value="low"]').click();
+    await expect.poll(async () => (await settled())?.at(-1)).toBe("low");
+    await pressed("low");
+    await configureSaves(0, 0);
+    await page.locator("[data-settings-reset]").click();
+    await expect.poll(async () => (await settled())?.length).toBeGreaterThanOrEqual(1);
+    await pressed("low");
+    await configureSaves(0, 1000);
+    await row.locator('[data-segment-value="high"]').click();
+    await expect.poll(async () => (await settled())?.at(-1)).toBe("high");
+    await pressed("high");
   } finally {
     await closeElectronTestHarness(harness);
   }
