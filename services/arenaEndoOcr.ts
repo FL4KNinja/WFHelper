@@ -22,9 +22,9 @@ const ARENA_EOM_REWARDS_CROP = {
   height: 0.2,
 } as const;
 
-// Poll every 0.5s for 3.5s after OceanArena connect to catch a clean banner frame.
+// Poll every 0.5s for 11s starting at ScopeDebug: Hide to span Round starting... through BEGIN!.
 const MODIFIER_POLL_INTERVAL_MS = 500;
-const MODIFIER_POLL_MAX_TICKS = 7;
+const MODIFIER_POLL_MAX_TICKS = 22;
 const EOM_POLL_INTERVAL_MS = 1000;
 const EOM_POLL_MAX_TICKS = 25;
 const MIN_ENDO_VALUE = 100;

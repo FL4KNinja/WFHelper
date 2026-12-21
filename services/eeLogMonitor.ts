@@ -656,7 +656,12 @@ function handleLine(line: string, source: "dbwin" | "file" = "file"): void {
       _inArenaMission = true;
       setPendingArenaEndoModifier(null);
       setPendingArenaEndoTotal(null);
+      cancelArenaModifierOcr();
       cancelArenaEomEndoOcr();
+    } else if (
+      _inArenaMission &&
+      line.includes("PveDeathMatch.lua: ScopeDebug: Hide from PveDeathMatch")
+    ) {
       scheduleArenaModifierOcr((modifier) => setPendingArenaEndoModifier(modifier));
     } else if (_inArenaMission && line.includes("EndOfMatch.lua: Mission Succeeded")) {
       cancelArenaModifierOcr();

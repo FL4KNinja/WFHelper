@@ -7,6 +7,7 @@ import {
   arenaEndoFilterRuns,
   arenaEndoStratTag,
   arenaEndoSummaryStats,
+  estimateHostExpectedEndo,
 } from "../../../src/lib/arenaEndoStats.js";
 
 function makeRun(id: string, overrides: Partial<ArenaEndoRunRecord> = {}): ArenaEndoRunRecord {
@@ -78,10 +79,14 @@ describe("arenaEndoStats", () => {
       ),
     ).toBe("Akarius + Ripkas");
     expect(arenaEndoStratTag(makeRun("4", { endoStyle: "Ripkas Duo" }))).toBe("Ripkas Duo");
+    const { loadoutAudit: _droppedAudit, ...plainRun } = makeRun("5");
+    void _droppedAudit;
+    expect(arenaEndoStratTag(plainRun)).toBe("");
     expect(arenaEndoBucketKey(makeRun("1"))).toBe("REIN|32|3|prisma skana");
     expect(arenaEndoBucketKey(makeRun("5", { endoStyle: "Reave Khora" }))).toBe(
       "REIN|32|3|reave khora",
     );
+    expect(arenaEndoBucketKey(plainRun)).toBe("REIN|32|3|default");
   });
 
   it("benchmarks completed runs against rolling median in the same bucket", () => {
@@ -146,6 +151,53 @@ describe("arenaEndoStats", () => {
       avgEndo: 2500,
       avgEndoPerMin: 2000,
       avgWaveEfficiencyDelta: 0,
+    });
+  });
+
+  it("estimates expected endo for completed host runs only", () => {
+    expect(estimateHostExpectedEndo(makeRun("client", { role: "CLIENT" }))).toBeNull();
+    expect(estimateHostExpectedEndo(makeRun("aborted", { outcome: "ABORTED" }))).toBeNull();
+
+    // Full meta: 25 kills * (1 + 0.65 + 0.54 * 1.85) * 54 = 3576.15 -> 3576
+    const meta = makeRun("meta", {
+      boosterDetectedLocal: true,
+      loadoutAudit: {
+        ...makeRun("meta").loadoutAudit!,
+        despoilCount: 2,
+        pilferingDome: true,
+        hasReave: true,
+      },
+      ocr: { endoTotal: 3934 },
+    });
+    expect(estimateHostExpectedEndo(meta)).toEqual({
+      expected: 3576,
+      low: Math.round(3576 * 0.85),
+      high: Math.round(3576 * 1.15),
+      effectiveKills: 25,
+      deltaPct: 10,
+    });
+
+    // No booster, no gore/Reave, 3 bugged kills: 22 * (1 + 0.65 + 0.54 * 1.25) * 27 = 1381.05 -> 1381
+    const base = makeRun("base", {
+      boosterDetectedLocal: false,
+      spawns: {
+        ...makeRun("base").spawns!,
+        minBuggedKills: 3,
+      },
+      loadoutAudit: {
+        ...makeRun("base").loadoutAudit!,
+        despoilCount: 1,
+        pilferingDome: true,
+        hasReave: false,
+        hasAkariusRipkas: false,
+      },
+    });
+    expect(estimateHostExpectedEndo(base)).toEqual({
+      expected: 1381,
+      low: Math.round(1381 * 0.85),
+      high: Math.round(1381 * 1.15),
+      effectiveKills: 22,
+      deltaPct: null,
     });
   });
 });

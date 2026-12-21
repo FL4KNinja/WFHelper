@@ -3,7 +3,6 @@
     ARENA_ENDO_MODIFIER_FULL_NAMES,
     ARENA_ENDO_MODIFIER_LABELS,
     ARENA_ENDO_MODIFIERS,
-    ARENA_ENDO_STYLE_PRESETS,
     effectiveArenaEndoModifier,
     formatArenaEndoNode,
     type ArenaEndoModifier,
@@ -13,6 +12,7 @@
   import {
     arenaEndoBenchmark,
     arenaEndoStratTag,
+    estimateHostExpectedEndo,
     formatArenaDuration,
   } from "../../lib/arenaEndoStats.js";
   import { confirmWithDialog, invoke } from "../../lib/ipc.js";
@@ -62,6 +62,7 @@
   const prevRun = $derived(idx > 0 ? orderedRuns[idx - 1] : null);
   const nextRun = $derived(idx >= 0 && idx < orderedRuns.length - 1 ? orderedRuns[idx + 1] : null);
   const benchmark = $derived(arenaEndoBenchmark(run, allRuns));
+  const expectedEndo = $derived(estimateHostExpectedEndo(run));
   const stratTag = $derived(arenaEndoStratTag(run));
   const displayModifier = $derived(effectiveArenaEndoModifier(run));
 
@@ -158,7 +159,8 @@
           {formatArenaEndoNode(run.node)} · {formatDateTime(run.startedAt, $dateFormat, $locale)}
         </h2>
         <span class="text-xs text-text-muted">
-          {run.role} · {ARENA_ENDO_MODIFIER_LABELS[displayModifier]} · {stratTag} · {run.outcome}{#if run.players && run.players.length > 0}
+          {run.role} · {ARENA_ENDO_MODIFIER_LABELS[displayModifier]}{#if stratTag}
+            · {stratTag}{/if} · {run.outcome}{#if run.players && run.players.length > 0}
             · {run.players.join(", ")}{/if}
         </span>
       </div>
@@ -203,7 +205,7 @@
     </div>
   {/if}
 
-  <div class="grid grid-cols-5 gap-2.5 max-[960px]:grid-cols-2">
+  <div class="grid grid-cols-6 gap-2.5 max-[1100px]:grid-cols-3 max-[640px]:grid-cols-2">
     <ThemedPanel className="flex flex-col gap-0.5 p-3">
       <span class="text-[0.65rem] uppercase tracking-wide text-text-muted">
         {$t("arenaEndo.col.duration")}
@@ -253,6 +255,28 @@
       <span class="font-display text-lg font-semibold text-text-primary">
         {run.boosterDetectedLocal ? $t("arenaEndo.yes") : $t("arenaEndo.no")}
       </span>
+    </ThemedPanel>
+
+    <ThemedPanel className="flex flex-col gap-0.5 p-3">
+      <span
+        class="cursor-help text-[0.65rem] uppercase tracking-wide text-text-muted"
+        title={$t("arenaEndo.expectedEndoHint")}
+      >
+        {$t("arenaEndo.expectedEndo")}
+      </span>
+      <span class="font-display text-lg font-semibold text-text-primary">
+        {expectedEndo ? `≈${expectedEndo.expected.toLocaleString($locale)}` : "—"}
+      </span>
+      {#if expectedEndo}
+        <span class="text-[0.7rem] text-text-muted">
+          {expectedEndo.low.toLocaleString($locale)}–{expectedEndo.high.toLocaleString($locale)}
+          {#if expectedEndo.deltaPct !== null}
+            <span class="ml-1 {expectedEndo.deltaPct >= 0 ? 'text-success' : 'text-danger'}">
+              {expectedEndo.deltaPct >= 0 ? "+" : ""}{expectedEndo.deltaPct}%
+            </span>
+          {/if}
+        </span>
+      {/if}
     </ThemedPanel>
 
     <ThemedPanel className="flex flex-col gap-0.5 p-3">
@@ -337,17 +361,11 @@
       <span>{$t("arenaEndo.styleLabel")}</span>
       <input
         type="text"
-        list="arena-endo-style-presets"
         maxlength="48"
         bind:value={styleDraft}
         placeholder={stratTag || $t("arenaEndo.stylePlaceholder")}
         class="h-8 w-44 rounded border border-border bg-bg-surface px-2 text-sm text-text-primary outline-none focus:border-accent-dim"
       />
-      <datalist id="arena-endo-style-presets">
-        {#each ARENA_ENDO_STYLE_PRESETS as preset (preset)}
-          <option value={preset}></option>
-        {/each}
-      </datalist>
     </label>
 
     <ThemedButton disabled={busy} onClick={() => void saveAnnotations()}>
@@ -432,6 +450,12 @@
               <th class="px-2 py-1.5 text-right">Start</th>
               <th class="px-2 py-1.5 text-right">Count</th>
               <th class="px-2 py-1.5 text-right">TTK</th>
+              <th class="px-2 py-1.5 text-right" title={$t("arenaEndo.trueTtkHint")}>
+                {$t("arenaEndo.col.trueTtk")}
+              </th>
+              <th class="px-2 py-1.5 text-center" title={$t("arenaEndo.killSpreadHint")}>
+                {$t("arenaEndo.col.killCleanliness")}
+              </th>
               <th class="px-2 py-1.5 text-right">Monitored</th>
               <th class="px-2 py-1.5">Archetypes</th>
             </tr>
@@ -453,6 +477,26 @@
                 </td>
                 <td class="px-2 py-1.5 text-right font-mono text-text-primary">
                   {wave.ttkSec !== null ? `${wave.ttkSec.toFixed(1)}s` : "—"}
+                </td>
+                <td class="px-2 py-1.5 text-right font-mono text-text-primary">
+                  {wave.trueTtkSec != null ? `${wave.trueTtkSec.toFixed(2)}s` : "—"}
+                </td>
+                <td class="whitespace-nowrap px-2 py-1.5 text-center">
+                  {#if wave.killSpreadSec == null}
+                    <span class="text-text-muted">—</span>
+                  {:else if wave.killSpreadSec <= 0.15}
+                    <span
+                      class="rounded border border-success/40 bg-success/10 px-1.5 py-0.5 text-[0.65rem] font-semibold text-success"
+                    >
+                      {$t("arenaEndo.killClean")}
+                    </span>
+                  {:else}
+                    <span
+                      class="rounded border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[0.65rem] font-semibold text-warning"
+                    >
+                      {$t("arenaEndo.killDelayed", { sec: wave.killSpreadSec.toFixed(2) })}
+                    </span>
+                  {/if}
                 </td>
                 <td class="px-2 py-1.5 text-right font-mono text-text-secondary">
                   {wave.firstMonitoredTicking}
@@ -512,16 +556,6 @@
           Reave:
           <strong class="text-text-primary">
             {run.loadoutAudit.hasReave ? $t("arenaEndo.yes") : $t("arenaEndo.no")}
-          </strong>
-        </span>
-        <span class="rounded border border-border px-2 py-0.5 text-text-secondary">
-          Glaxion:
-          <strong class="text-text-primary">
-            {run.loadoutAudit.glaxionViralOnly === null
-              ? "—"
-              : run.loadoutAudit.glaxionViralOnly
-                ? "Viral-only"
-                : "Viral+Corrosive"}
           </strong>
         </span>
         <span class="rounded border border-border px-2 py-0.5 text-text-secondary">

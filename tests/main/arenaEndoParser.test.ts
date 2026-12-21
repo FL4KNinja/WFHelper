@@ -102,8 +102,12 @@ describe("createArenaEndoParser", () => {
     expect(run.spawns?.minBuggedKills).toBe(12);
     expect(run.spawns?.waves).toHaveLength(2);
     expect(run.spawns?.waves[0].ttkSec).toBeCloseTo(6.0, 2);
+    expect(run.spawns?.waves[0].trueTtkSec).toBeCloseTo(4.0, 2);
+    expect(run.spawns?.waves[0].killSpreadSec).toBeCloseTo(0.4, 3);
     expect(run.spawns?.waves[1].disrupted).toBe(true);
     expect(run.spawns?.waves[1].ttkSec).toBeCloseTo(10.0, 2);
+    expect(run.spawns?.waves[1].trueTtkSec).toBeNull();
+    expect(run.spawns?.waves[1].killSpreadSec).toBeNull();
     expect(run.spawns?.subSpawns).toEqual({ hyekkas: 1, drones: 1, decoys: 1, turrets: 1 });
     expect(run.primerTelemetry).toEqual({
       burstCount: 1,

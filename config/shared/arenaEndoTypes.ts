@@ -11,13 +11,6 @@ export const ARENA_ENDO_MODIFIERS: readonly Exclude<ArenaEndoModifier, "UNKNOWN"
   "REIN",
 ];
 
-export const ARENA_ENDO_STYLE_PRESETS = [
-  "Reave Khora",
-  "Akarius + Ripkas",
-  "Prisma Skana",
-  "Standard",
-] as const;
-
 export function formatArenaEndoNode(node: string): string {
   if (node === "SolNode183_Hard" || node === "SolNode183") return "Vodyanoi (Sedna)";
   return node;
@@ -59,11 +52,14 @@ export type ArenaEndoRunEndReason =
 export interface ArenaEndoWave {
   index: number;
   startSec: number;
+  endSec?: number;
   champCount: number;
   archetypes: string[];
   firstMonitoredTicking: number;
   estDeathSec: number | null;
   ttkSec: number | null;
+  trueTtkSec?: number | null;
+  killSpreadSec?: number | null;
   disrupted: boolean;
 }
 

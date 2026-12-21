@@ -39,11 +39,11 @@ export function arenaEndoStratTag(
   const custom = run.endoStyle?.trim();
   if (custom) return custom;
   const audit = run.loadoutAudit;
-  if (!audit) return "Standard";
+  if (!audit) return "";
   if (audit.hasReave) return "Reave Khora";
   if (audit.hasAkariusRipkas) return "Akarius + Ripkas";
   if (audit.hasPrismaSkana) return "Prisma Skana";
-  return "Standard";
+  return "";
 }
 
 export function arenaEndoBucketKey(
@@ -51,7 +51,7 @@ export function arenaEndoBucketKey(
 ): string {
   const champs = run.spawns?.totalChamps ?? "?";
   const zuras = run.spawns?.zuraCount ?? "?";
-  return `${run.mode}|${champs}|${zuras}|${arenaEndoStratTag(run).toLowerCase()}`;
+  return `${run.mode}|${champs}|${zuras}|${arenaEndoStratTag(run).toLowerCase() || "default"}`;
 }
 
 function median(values: readonly number[]): number {
@@ -163,6 +163,42 @@ export function arenaEndoSummaryStats(runs: readonly ArenaEndoRunRecord[]): Aren
     avgEndoPerMin,
     avgWaveEfficiencyDelta,
   };
+}
+
+interface ArenaEndoExpectedResult {
+  expected: number;
+  low: number;
+  high: number;
+  effectiveKills: number;
+  deltaPct: number | null;
+}
+
+export function estimateHostExpectedEndo(
+  run: Pick<
+    ArenaEndoRunRecord,
+    "role" | "outcome" | "boosterDetectedLocal" | "loadoutAudit" | "spawns" | "ocr"
+  >,
+): ArenaEndoExpectedResult | null {
+  if (run.role !== "HOST" || run.outcome !== "SUCCEEDED") return null;
+
+  const effectiveKills = Math.max(0, 25 - (run.spawns?.minBuggedKills ?? 0));
+  const audit = run.loadoutAudit;
+  const partsPerCorpse = audit?.hasAkariusRipkas || audit?.hasReave ? 1.85 : 1.25;
+  const lootMultiplier =
+    1 +
+    (audit?.pilferingDome ? 0.65 : 0) +
+    ((audit?.despoilCount ?? 0) > 0 ? 0.54 * partsPerCorpse : 0);
+  const endoPerRoll = run.boosterDetectedLocal ? 54 : 27;
+
+  const expected = Math.round(effectiveKills * lootMultiplier * endoPerRoll);
+  const low = Math.round(expected * 0.85);
+  const high = Math.round(expected * 1.15);
+  const deltaPct =
+    run.ocr?.endoTotal !== undefined && expected > 0
+      ? Math.round(((run.ocr.endoTotal - expected) / expected) * 1000) / 10
+      : null;
+
+  return { expected, low, high, effectiveKills, deltaPct };
 }
 
 export function formatArenaDuration(seconds: number): string {

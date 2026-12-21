@@ -129,7 +129,7 @@
             </td>
             <td class="px-2.5 py-2">
               <div class="flex flex-wrap gap-1">
-                {#if run.endoStyle?.trim() || styleLabel !== "Standard"}
+                {#if styleLabel}
                   <span
                     class="rounded border border-accent/30 bg-accent/10 px-1.5 py-0.5 text-[0.65rem] text-accent"
                   >

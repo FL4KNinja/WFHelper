@@ -209,6 +209,16 @@ function buildSpawns(
         : null;
     wave.estDeathSec = estDeathSec;
     wave.ttkSec = estDeathSec !== null ? Math.max(0, estDeathSec - wave.startSec) : null;
+    const firstNegTick = r.negDmgTicks.find(
+      (tick) =>
+        tick.tsSec >= wave.startSec && (estDeathSec === null || tick.tsSec <= estDeathSec + 0.5),
+    );
+    wave.trueTtkSec =
+      firstNegTick && estDeathSec !== null ? Math.max(0, estDeathSec - firstNegTick.tsSec) : null;
+    wave.killSpreadSec =
+      next && next.champCount >= 2 && next.endSec !== undefined
+        ? Math.round(Math.max(0, next.endSec - next.startSec) * 1000) / 1000
+        : null;
     if (i > 0) {
       wave.disrupted =
         wave.champCount < w1Count || wave.firstMonitoredTicking > 0 || wave.champCount === 1;
@@ -249,11 +259,14 @@ function waveFromCluster(index: number, cluster: ChampSpawn[]): ArenaEndoWave {
   return {
     index,
     startSec: cluster[0].tsSec,
+    endSec: cluster[cluster.length - 1].tsSec,
     champCount: cluster.length,
     archetypes: cluster.map((spawn) => spawn.archetype),
     firstMonitoredTicking: cluster[0].monitoredTicking,
     estDeathSec: null,
     ttkSec: null,
+    trueTtkSec: null,
+    killSpreadSec: null,
     disrupted: false,
   };
 }
