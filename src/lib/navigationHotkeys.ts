@@ -58,7 +58,7 @@ const SUBTABS_BY_VIEW: Record<SidebarViewName, readonly NavigationSubtabDef[]> =
   syndicates: [
     { key: "aligned", labelKey: "settings.hotkeys.syndicatesAligned" },
     { key: "openWorlds", labelKey: "settings.hotkeys.syndicatesOpenWorlds" },
-    { key: "other", labelKey: "settings.hotkeys.syndicatesOther" },
+    { key: "other", labelKey: "arbi.type.other" },
   ],
   market: [
     { key: "sell", labelKey: "market.tab.sell" },
