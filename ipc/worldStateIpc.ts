@@ -23,8 +23,14 @@ import {
   DB_GET_WORLD_STATE,
   NOTIFICATION_SOUND_PLAY,
   NOTIFICATION_TEST,
+  WORLD_FETCH_INVIGORATIONS,
   WORLD_STATE_FETCH_ERROR,
 } from "../config/shared/ipcChannels";
+import { withAbortTimeout } from "../config/shared/fetchWithTimeout";
+import {
+  parseInvigorationOracleResponse,
+  type InvigorationForecastResult,
+} from "../config/shared/invigorations";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import fs from "node:fs";
@@ -979,7 +985,12 @@ type QuitEmitter = { on?: (event: string, listener: () => void) => void };
 
 function register(
   options: {
-    ipcMain?: { handle?: (channel: string, handler: (event: unknown) => Promise<unknown>) => void };
+    ipcMain?: {
+      handle?: (
+        channel: string,
+        handler: (event: unknown, ...args: unknown[]) => Promise<unknown>,
+      ) => void;
+    };
     Notification?: unknown;
     app?: QuitEmitter;
   } = {},
@@ -1026,6 +1037,47 @@ function register(
       return withWorldLabels(_worldStateCache);
     }
   });
+
+  ipc.handle(
+    WORLD_FETCH_INVIGORATIONS,
+    async (event: unknown, rawPayload: unknown): Promise<InvigorationForecastResult> => {
+      assertAuthorizedSender(assertMainRendererSender, event as never, WORLD_FETCH_INVIGORATIONS);
+      const payload = asRecord(rawPayload);
+      const rawName = typeof payload?.username === "string" ? payload.username : "";
+      const username = rawName.split("#")[0].trim();
+      if (!username || username.length > 64) {
+        return { ok: false, error: "invalid_username" };
+      }
+      const suits = Array.isArray(payload?.suits)
+        ? payload.suits
+            .filter(
+              (entry): entry is string =>
+                typeof entry === "string" &&
+                entry.startsWith("/Lotus/Powersuits/") &&
+                entry.length <= 128,
+            )
+            .slice(0, 3)
+        : [];
+      const peek = payload?.peek === true;
+      const query = encodeURIComponent(JSON.stringify({ n: username, s: suits, p: peek }));
+      const url = `https://oracle.browse.wf/invigorations?${query}`;
+      try {
+        const res = await withAbortTimeout(12_000, async (signal) =>
+          fetch(url, {
+            headers: { Accept: "application/json", "User-Agent": "WFHelper" },
+            signal,
+          }),
+        );
+        if (!res.ok) return { ok: false, error: `http_${res.status}` };
+        const offerings = parseInvigorationOracleResponse(await res.json());
+        if (!offerings) return { ok: false, error: "invalid_response" };
+        return { ok: true, offerings };
+      } catch (err) {
+        log.warn("[WorldState] invigorations fetch failed:", normalizeErrorMessage(err));
+        return { ok: false, error: "request_failed" };
+      }
+    },
+  );
   _registered = true;
 
   const quitEmitter = options.app ?? (electronModule.app as QuitEmitter | undefined);

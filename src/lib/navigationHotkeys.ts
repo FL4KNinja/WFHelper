@@ -54,6 +54,7 @@ const SUBTABS_BY_VIEW: Record<SidebarViewName, readonly NavigationSubtabDef[]> =
     { key: "arbis", labelKey: "common.arbitrations" },
     { key: "dailies", labelKey: "dailies.tab" },
     { key: "baro", labelKey: "marketAlerts.kindBaro" },
+    { key: "invigorations", labelKey: "world.invigorations.tab" },
   ],
   syndicates: [
     { key: "aligned", labelKey: "settings.hotkeys.syndicatesAligned" },

@@ -14,6 +14,7 @@ export const ITEM_DB_UPDATED = "item-db-updated";
 export const GAME_LOCALE_UPDATED = "game-locale-updated";
 export const DB_GET_WORLD_STATE = "get-world-state";
 export const WORLD_STATE_FETCH_ERROR = "world-state-fetch-error";
+export const WORLD_FETCH_INVIGORATIONS = "fetch-invigorations";
 export const DB_GET_RELIC_DATABASE = "get-relic-database";
 export const DB_GET_RELIC_DATA_INFO = "get-relic-data-info";
 export const RELIC_DB_UPDATED = "relic-db-updated";

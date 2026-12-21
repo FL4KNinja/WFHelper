@@ -46,6 +46,9 @@ export interface PreloadAPI {
   exportInventory: () => Promise<IpcInvokeMap["exportInventory"]["return"]>;
   getItemDatabase: () => Promise<IpcInvokeMap["getItemDatabase"]["return"]>;
   getWorldState: () => Promise<IpcInvokeMap["getWorldState"]["return"]>;
+  fetchInvigorations: (
+    request: IpcInvokeMap["fetchInvigorations"]["args"][0],
+  ) => Promise<IpcInvokeMap["fetchInvigorations"]["return"]>;
   getRelicDatabase: () => Promise<IpcInvokeMap["getRelicDatabase"]["return"]>;
   getRelicDataInfo: () => Promise<IpcInvokeMap["getRelicDataInfo"]["return"]>;
   getWfmItems: () => Promise<IpcInvokeMap["getWfmItems"]["return"]>;

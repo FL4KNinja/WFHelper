@@ -52,6 +52,10 @@ import type { RelicDatabase } from "./relics.js";
 import type { RelicDataInfo } from "../../config/shared/relicDataInfo.js";
 import type { RelicOverlayFilterPush } from "../../config/shared/relicPlannerView.js";
 import type { WorldState } from "./world.js";
+import type {
+  InvigorationForecastRequest,
+  InvigorationForecastResult,
+} from "../../config/shared/invigorations.js";
 import type { HelperStatus } from "../../config/shared/apiHelperTypes.js";
 import type { CodexScansResult } from "../../config/shared/codexTypes.js";
 import type { InventoryExportError, InventorySource } from "../../config/shared/inventorySource.js";
@@ -291,6 +295,10 @@ export interface IpcInvokeMap {
   getWorldState: {
     args: [];
     return: WorldState | null;
+  };
+  fetchInvigorations: {
+    args: [request: InvigorationForecastRequest];
+    return: InvigorationForecastResult;
   };
   getRelicDatabase: {
     args: [];

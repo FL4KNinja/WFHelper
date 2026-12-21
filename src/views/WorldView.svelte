@@ -172,6 +172,7 @@
   import InvasionItem from "../components/world/InvasionItem.svelte";
   import BaroInventoryCard from "../components/world/BaroInventoryCard.svelte";
   import BaroPlanner from "../components/world/BaroPlanner.svelte";
+  import InvigorationsPanel from "../components/world/InvigorationsPanel.svelte";
   import { loadBaroHistory } from "../stores/baro.js";
   import { pendingSubtabNavigation } from "../stores/navigationHotkeys.js";
   import CycleRow from "../components/world/CycleRow.svelte";
@@ -193,7 +194,7 @@
     collapsed = toggleCollapsedSection(collapsed, key);
   }
 
-  const WORLD_TABS = ["world", "arbis", "dailies", "baro"] as const;
+  const WORLD_TABS = ["world", "arbis", "dailies", "baro", "invigorations"] as const;
   type WorldTab = (typeof WORLD_TABS)[number];
   const asWorldTab = (key: string | null): WorldTab =>
     WORLD_TABS.includes(key as WorldTab) ? (key as WorldTab) : "world";
@@ -218,6 +219,7 @@
     { key: "arbis", label: $tr("common.arbitrations") },
     { key: "dailies", label: $tr("dailies.tab") },
     { key: "baro", label: $tr("marketAlerts.kindBaro") },
+    { key: "invigorations", label: $tr("world.invigorations.tab") },
   ];
 
   const nowClock = clockStore(1000);
@@ -436,7 +438,10 @@
             class="flex shrink-0 cursor-pointer items-center justify-center rounded border border-border bg-bg-raised/60 p-1.5 text-text-secondary transition-[border-color,color] duration-150 hover:border-border-strong hover:text-text-primary"
           />
         {/if}
-        {#if worldTab !== "baro"}<EditLayoutBar view="world" only={worldSectionScope} />{/if}
+        {#if worldTab !== "baro" && worldTab !== "invigorations"}<EditLayoutBar
+            view="world"
+            only={worldSectionScope}
+          />{/if}
       </div>
     </div>
     <div class="flex items-end border-b border-border-subtle">
@@ -468,6 +473,8 @@
 
   {#if worldTab === "baro"}
     <BaroPlanner />
+  {:else if worldTab === "invigorations"}
+    <InvigorationsPanel />
   {:else if worldTab === "arbis"}
     <LayoutGrid view="world" only={WORLD_ARBI_SECTIONS} gapClass="gap-0" let:sectionId>
       {#if sectionId === "world.arbiSchedule"}
