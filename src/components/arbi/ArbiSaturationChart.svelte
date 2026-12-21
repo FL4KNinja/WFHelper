@@ -15,13 +15,23 @@
   $: buckets = stats.saturationBuckets;
   $: hasData = buckets.some((b) => b.seconds > 0);
   $: abovePct = saturationAboveThresholdPct(buckets, THRESHOLD);
+  $: isEstimated = stats.clientEstimated === true;
+  $: startMin = stats.saturationStartMin ?? 0;
 </script>
 
 <ThemedPanel className="flex flex-col p-5">
   <h3 class="m-0 text-sm font-semibold uppercase tracking-wide text-text-secondary">
     {$tr("arbi.saturation.title")}
   </h3>
-  <p class="mb-3 mt-1 text-xs text-text-muted">{$tr("arbi.saturation.desc")}</p>
+  <p class="mb-3 mt-1 text-xs text-text-muted">
+    {#if isEstimated && startMin > 0}
+      {$tr("arbi.saturation.descEstimatedFrom", { min: String(startMin) })}
+    {:else if isEstimated}
+      {$tr("arbi.saturation.descEstimated")}
+    {:else}
+      {$tr("arbi.saturation.desc")}
+    {/if}
+  </p>
 
   {#if hasData}
     <div class="flex flex-col gap-1.5">
@@ -57,7 +67,7 @@
         style="color: color-mix(in oklab, var(--success) {thresholdHue(abovePct) /
           1.2}%, var(--danger))"
       >
-        {abovePct.toFixed(1)}%
+        {isEstimated ? "≈" : ""}{abovePct.toFixed(1)}%
       </div>
     </div>
   {:else}

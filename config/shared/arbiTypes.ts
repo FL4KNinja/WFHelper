@@ -31,6 +31,9 @@ export interface ArbiWaveEntry {
  * window, so it only has to cover the first few waves of a run. */
 export const ARBI_EARLY_WAVE_CAP = 15;
 
+/** Bumped when client network reconstruction changes so stored client runs re-parse. */
+export const ARBI_CLIENT_ANALYSIS_VERSION = 2;
+
 /** Bumped when the spawn-point shape changes; 2 is the first with `early`. */
 export const ARBI_SPAWN_DATA_VERSION = 2;
 
@@ -65,7 +68,13 @@ export interface ArbiInterval {
   end: number;
 }
 
-/** Full computed stats for defense/interception runs; null for other mission types. */
+/** Enemy spawn count grouped by display unit name. */
+export interface ArbiEnemyCount {
+  name: string;
+  count: number;
+}
+
+/** Full computed stats for defense/interception/disruption runs; null for other types. */
 export interface ArbiRunStats {
   killsPerDrone: number;
   avgDroneIntervalSec: number | null;
@@ -87,13 +96,21 @@ export interface ArbiRunStats {
   pauseIntervals?: ArbiInterval[];
   /** Windows with no AI tick line at all (load screen, host stall, migration). */
   idleIntervals?: ArbiInterval[];
-  /** One saturation share (0-100) per rewardTimestamps entry. Absent on records
-   * written before rotation saturation existed. */
-  rotationSaturationPct?: number[];
+  /** One saturation share (0-100) per rewardTimestamps entry; null when a rotation
+   * fell before client saturation tracking began. */
+  rotationSaturationPct?: (number | null)[];
   /** Defense only - no other mode logs spawn points. Empty when none were seen. */
   spawnPoints?: ArbiSpawnPoint[];
   /** Shape version of `spawnPoints`; absent on records written before versioning. */
   spawnDataVersion?: number;
+  /** Enemy spawns grouped by humanized unit name, sorted descending by count. */
+  enemyComposition?: ArbiEnemyCount[];
+  /** True when enemy/drone counts and saturation were reconstructed from client net logs. */
+  clientEstimated?: boolean;
+  /** Version of client network reconstruction that produced these stats. */
+  clientAnalysisVersion?: number;
+  /** Minute offset into the run where client saturation tracking began. */
+  saturationStartMin?: number;
 }
 
 export interface ArbiRunRecord {
@@ -131,15 +148,25 @@ export interface ArbiRunRecord {
   notes?: string;
   /** Id of the richer record this one duplicates; absent when the run is unique. */
   duplicateOf?: string;
-  /** True when the player joined someone else's squad: only the host's log carries
-   * the enemy-spawn lines behind drones, enemies and `stats`, so those fields hold no data.
-   * Absent on records written before this existed, which are all host runs. */
+  /** True when the player joined someone else's squad. Newer client logs carry
+   * reconstructed network telemetry (`clientTelemetry: true`); older or migrated
+   * client records hold no enemy/drone data. Absent on host runs. */
   clientSide?: boolean;
+  /** True when `clientSide` is true and stats were reconstructed from client
+   * `Net [Info]: Reusing id=` lines. Absent on host and unmeasured client runs. */
+  clientTelemetry?: boolean;
 }
 
-/** True for a run whose drone, enemy and stats fields were never measured. */
+/** True for a run played as a client (whether analyzed from net logs or not). */
 export function isClientRun(run: Pick<ArbiRunRecord, "clientSide">): boolean {
   return run.clientSide === true;
+}
+
+/** True for a client run whose log carried no network enemy telemetry. */
+export function isUnmeasuredClientRun(
+  run: Pick<ArbiRunRecord, "clientSide" | "clientTelemetry">,
+): boolean {
+  return run.clientSide === true && run.clientTelemetry !== true;
 }
 
 /** A run the tracker captured and then dropped; what the player is told about it. */

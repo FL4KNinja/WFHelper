@@ -22,7 +22,11 @@
   const FAST_ROUND_FACTOR = 0.8;
 
   const mode = $derived(
-    missionType === "disruption" ? "round" : missionType === "defense" ? "wave" : "rotation",
+    missionType === "disruption" && stats.waves !== null
+      ? "round"
+      : missionType === "defense" && stats.waves !== null
+        ? "wave"
+        : "rotation",
   );
   const cells = $derived(mode === "rotation" ? rotationClearCells(stats) : waveClearCells(stats));
 

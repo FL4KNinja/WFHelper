@@ -1463,4 +1463,226 @@ describe("arbiRunTracker", () => {
     expect(tracker.getRuns()).toHaveLength(1);
     expect(tracker.getRuns()[0].node).toBe("Casta Defense (Ceres)");
   });
+
+  it("saves an analyzed client run with clientSide and clientTelemetry markers", async () => {
+    const tracker = await freshTracker();
+    const saved = waitForRun(tracker);
+    const reuse = (ts: number, id: number, next: string, pkt: number, seq: number) =>
+      `${ts.toFixed(3)} Net [Info]: Reusing id=${id}, previously had AlloyPlate, new object: ${next}. ` +
+      `Packet=${pkt} (seq=${seq}), close xmit id : 10, open transmit id : 5, message crc: 1, old message crc: 2, was queued: 0`;
+
+    tracker.processArbiLine(
+      '100.000 Sys [Info]: Client loaded {"name":"SolNode25_EliteAlert"} with MissionInfo:',
+      "file",
+    );
+    tracker.processArbiLine(
+      "100.100 Game [Info]: OnStateStarted, mission type=MT_TERRITORY",
+      "file",
+    );
+    tracker.processArbiLine(reuse(120, 1, "CorpusEliteShieldDroneAvatar10", 10, 100), "file");
+    tracker.processArbiLine(rewardLine(400), "file");
+    tracker.processArbiLine(reuse(420, 2, "GasEliteSpacemanAvatar11", 20, 200), "file");
+    tracker.processArbiLine(rewardLine(700), "file");
+    tracker.processArbiLine(eomLine(710), "file");
+
+    const run = await saved;
+    expect(run.clientSide).toBe(true);
+    expect(run.clientTelemetry).toBe(true);
+    expect(run.drones).toBe(1);
+    expect(run.totalEnemies).toBe(2);
+    expect(run.stats?.clientEstimated).toBe(true);
+    expect(run.stats?.enemyComposition).toEqual([
+      { name: "Corpus Elite Shield Drone", count: 1 },
+      { name: "Gas Elite Spaceman", count: 1 },
+    ]);
+  });
+
+  it("backfills client stats onto stored client runs that have network reuse lines", async () => {
+    const logsDir = path.join(tmpDir, "arbi-logs");
+    fs.mkdirSync(logsDir, { recursive: true });
+    const reuse = (ts: number, id: number, next: string, pkt: number, seq: number) =>
+      `${ts.toFixed(3)} Net [Info]: Reusing id=${id}, previously had AlloyPlate, new object: ${next}. ` +
+      `Packet=${pkt} (seq=${seq}), close xmit id : 10, open transmit id : 5, message crc: 1, old message crc: 2, was queued: 0`;
+    const lines = [
+      '100.000 Sys [Info]: Client loaded {"name":"SolNode25_EliteAlert"} with MissionInfo:',
+      "100.100 Game [Info]: OnStateStarted, mission type=MT_TERRITORY",
+      reuse(120, 1, "CorpusEliteShieldDroneAvatar10", 10, 100),
+      rewardLine(400),
+      reuse(420, 2, "CorpusEliteShieldDroneAvatar11", 20, 200),
+      rewardLine(700),
+      eomLine(710),
+    ].join("\n");
+    fs.writeFileSync(path.join(logsDir, "2026-07-08_05-00-00.log.gz"), zlib.gzipSync(lines));
+
+    const startedAt = new Date("2026-07-08T05:00:00").getTime();
+    fs.writeFileSync(
+      path.join(tmpDir, "arbi-runs.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        runs: [
+          {
+            id: "2026-07-08_05-00-00",
+            startedAt,
+            endedAt: startedAt + 610_000,
+            missionName: "SolNode25",
+            node: "SolNode25",
+            missionType: "interception",
+            missionTypeRaw: "MT_TERRITORY",
+            solNode: "SolNode25",
+            durationSec: 610,
+            rotations: 2,
+            drones: 0,
+            totalEnemies: 0,
+            vitusActual: null,
+            logFile: "2026-07-08_05-00-00.log.gz",
+            logSizeBytes: 50,
+            endReason: "mission-end",
+            source: "live",
+            players: [],
+            stats: null,
+            clientSide: true,
+          },
+        ],
+      }),
+    );
+
+    const tracker = await freshTracker();
+    await tracker.__arbiBackfillForTest();
+    const run = tracker.getRuns()[0];
+    expect(run?.clientSide).toBe(true);
+    expect(run?.clientTelemetry).toBe(true);
+    expect(run?.drones).toBe(2);
+    expect(run?.totalEnemies).toBe(2);
+    expect(run?.stats?.clientEstimated).toBe(true);
+  });
+
+  it("ranks host stats above reconstructed client stats above unmeasured runs on duplicates", async () => {
+    const startedAt = new Date("2026-07-08T00:15:00").getTime();
+    const makeRec = (
+      id: string,
+      overrides: Partial<ArbiRunRecord> & Pick<ArbiRunRecord, "source">,
+    ) => ({
+      id,
+      startedAt,
+      endedAt: startedAt + 600_000,
+      missionName: "Arbitration: Casta Defense (Ceres)",
+      node: "Casta Defense (Ceres)",
+      missionType: "defense" as const,
+      durationSec: 600,
+      rotations: 3,
+      drones: 10,
+      totalEnemies: 100,
+      vitusActual: null,
+      logFile: null,
+      logSizeBytes: 0,
+      endReason: "mission-end" as const,
+      stats: null,
+      ...overrides,
+    });
+    const baseStats = {
+      killsPerDrone: 10,
+      avgDroneIntervalSec: 30,
+      expectedVitusMean: 10,
+      expectedVitusStd: 3,
+      vitusPerMin: 1,
+      wavesPerRotation: 3,
+      droneTimestamps: [],
+      rewardTimestamps: [],
+      preciseStartSec: 0,
+      lastActivitySec: 600,
+      saturationBuckets: [],
+      waves: null,
+    };
+
+    fs.writeFileSync(
+      path.join(tmpDir, "arbi-runs.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        runs: [
+          makeRec("2026-07-08_00-15-00", { source: "live", stats: baseStats }),
+          makeRec("2026-07-08_00-16-00", {
+            source: "imported",
+            clientSide: true,
+            clientTelemetry: true,
+            stats: { ...baseStats, clientEstimated: true },
+          }),
+        ],
+      }),
+    );
+    const tracker = await freshTracker();
+    const byId = new Map(tracker.getRuns().map((r) => [r.id, r]));
+    expect(byId.get("2026-07-08_00-15-00")?.duplicateOf).toBeUndefined();
+    expect(byId.get("2026-07-08_00-16-00")?.duplicateOf).toBe("2026-07-08_00-15-00");
+  });
+
+  it("upgrades v1 analyzed client runs to the current clientAnalysisVersion", async () => {
+    const logsDir = path.join(tmpDir, "arbi-logs");
+    fs.mkdirSync(logsDir, { recursive: true });
+    const reuse = (ts: number, id: number, next: string, pkt: number, seq: number) =>
+      `${ts.toFixed(3)} Net [Info]: Reusing id=${id}, previously had AlloyPlate, new object: ${next}. ` +
+      `Packet=${pkt} (seq=${seq}), close xmit id : 10, open transmit id : 5, message crc: 1, old message crc: 2, was queued: 0`;
+    const lines = [
+      '100.000 Sys [Info]: Client loaded {"name":"SolNode25_EliteAlert"} with MissionInfo:',
+      "100.100 Game [Info]: OnStateStarted, mission type=MT_TERRITORY",
+      reuse(120, 1, "CorpusEliteShieldDroneAvatar10", 10, 100),
+      rewardLine(400),
+      reuse(420, 2, "CorpusEliteShieldDroneAvatar11", 20, 200),
+      rewardLine(700),
+      eomLine(710),
+    ].join("\n");
+    fs.writeFileSync(path.join(logsDir, "2026-07-08_06-00-00.log.gz"), zlib.gzipSync(lines));
+
+    const startedAt = new Date("2026-07-08T06:00:00").getTime();
+    fs.writeFileSync(
+      path.join(tmpDir, "arbi-runs.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        runs: [
+          {
+            id: "2026-07-08_06-00-00",
+            startedAt,
+            endedAt: startedAt + 610_000,
+            missionName: "SolNode25",
+            node: "Callisto (Jupiter)",
+            missionType: "interception",
+            missionTypeRaw: "MT_TERRITORY",
+            solNode: "SolNode25",
+            durationSec: 500,
+            rotations: 2,
+            drones: 1,
+            totalEnemies: 1,
+            vitusActual: null,
+            logFile: "2026-07-08_06-00-00.log.gz",
+            logSizeBytes: 50,
+            endReason: "mission-end",
+            source: "live",
+            players: [],
+            clientSide: true,
+            clientTelemetry: true,
+            stats: {
+              killsPerDrone: 1,
+              avgDroneIntervalSec: null,
+              expectedVitusMean: 1,
+              expectedVitusStd: 1,
+              vitusPerMin: 1,
+              wavesPerRotation: 3,
+              droneTimestamps: [420],
+              rewardTimestamps: [400, 700],
+              preciseStartSec: 400,
+              lastActivitySec: 700,
+              saturationBuckets: [],
+              waves: null,
+              clientEstimated: true,
+            },
+          },
+        ],
+      }),
+    );
+
+    const tracker = await freshTracker();
+    await tracker.__arbiBackfillForTest();
+    const run = tracker.getRuns()[0];
+    expect(run?.drones).toBe(2);
+    expect(run?.stats?.clientAnalysisVersion).toBe(2);
+  });
 });

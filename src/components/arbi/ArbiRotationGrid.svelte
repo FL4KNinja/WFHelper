@@ -2,11 +2,17 @@
   import { tr } from "../../lib/i18n.js";
   import ThemedPanel from "../ThemedPanel.svelte";
   import type { ArbiRunStats } from "../../types/ipc.js";
-  import { dronesPerRotation, relativePerformanceHue } from "../../lib/arbi/arbiChartData.js";
+  import {
+    dronesPerRotation,
+    formatDuration,
+    relativePerformanceHue,
+    rotationClearCells,
+  } from "../../lib/arbi/arbiChartData.js";
 
   export let stats: ArbiRunStats;
 
   $: counts = dronesPerRotation(stats);
+  $: durations = rotationClearCells(stats);
   $: minVal = counts.length ? Math.min(...counts) : 0;
   $: maxVal = counts.length ? Math.max(...counts) : 0;
   $: avgVal = counts.length ? counts.reduce((sum, c) => sum + c, 0) / counts.length : 0;
@@ -27,16 +33,21 @@
     <p class="py-4 text-center text-sm text-text-muted">–</p>
   {:else}
     <div
-      class="grid grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-1.5"
+      class="grid grid-cols-[repeat(auto-fill,minmax(4.25rem,1fr))] gap-1.5"
       data-arbi-rotation-grid
     >
       {#each counts as count, i (i)}
         <div
-          class="flex h-9 items-center justify-center rounded-sm bg-bg-raised text-xs font-bold"
-          style="color:{color(count)}"
+          class="flex flex-col items-center justify-center rounded-sm bg-bg-raised px-1.5 py-1.5 leading-tight"
           title={$tr("arbi.rotations.round", { n: String(i + 1) })}
         >
-          {count}
+          <span class="text-[10px] text-text-muted">R{i + 1}</span>
+          <span class="text-sm font-bold" style="color:{color(count)}">{count}</span>
+          {#if durations[i]}
+            <span class="font-mono text-[10px] text-text-muted">
+              {formatDuration(durations[i].durationSec)}
+            </span>
+          {/if}
         </div>
       {/each}
     </div>

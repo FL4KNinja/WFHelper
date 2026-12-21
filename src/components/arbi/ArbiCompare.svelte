@@ -18,7 +18,7 @@
     formatArbiMetric,
   } from "../../lib/arbi/arbiCompare.js";
   import type { ArbiAverageScope } from "../../lib/arbi/arbiCompare.js";
-  import { isClientRun } from "../../lib/arbi/arbiClientRun.js";
+  import { isClientRun, isUnmeasuredClientRun } from "../../lib/arbi/arbiClientRun.js";
 
   const {
     runs,
@@ -43,9 +43,11 @@
     arbiAveragePool(scope === "filtered" ? filteredRuns : allRuns, reference, scope),
   );
   const rows = $derived(buildArbiComparison(runs, pool));
-  // A client run has its own note; the generic one is about mission types.
-  const hasStatsGap = $derived(runs.some((run) => run.stats === null && !isClientRun(run)));
-  const hasClientRun = $derived(runs.some(isClientRun));
+  // An unmeasured client run has its own note; the generic one is about mission types.
+  const hasStatsGap = $derived(
+    runs.some((run) => run.stats === null && !isUnmeasuredClientRun(run)),
+  );
+  const hasUnmeasuredClient = $derived(runs.some(isUnmeasuredClientRun));
   // The average only counts host runs; saying how many it skipped keeps the pool honest.
   const clientExcluded = $derived(
     arbiClientRunsLeftOut(scope === "filtered" ? filteredRuns : allRuns, reference, scope),
@@ -109,7 +111,8 @@
                   <span
                     data-arbi-client
                     class="ml-1 rounded border border-border px-1 py-0.5 text-[10px] font-normal uppercase tracking-wide text-text-muted"
-                    title={$t("arbi.client.explain")}>{$t("arbi.client.badge")}</span
+                    title={isUnmeasuredClientRun(run) ? $t("arbi.client.explain") : undefined}
+                    >{$t("arbi.client.badge")}</span
                   >
                 {/if}
               </span>
@@ -148,7 +151,7 @@
     </table>
   </div>
 
-  {#if hasClientRun}
+  {#if hasUnmeasuredClient}
     <p class="mb-0 mt-3 text-xs text-text-muted">{$t("arbi.client.explain")}</p>
   {/if}
   {#if hasStatsGap}

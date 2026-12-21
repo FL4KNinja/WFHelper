@@ -1067,4 +1067,159 @@ describe("a run joined as a client", () => {
     parser.feedLine(modeStateLine(130, 3));
     expect(parser.activityCount()).toBe(before);
   });
+
+  it("reconstructs client Interception stats from Net [Info]: Reusing id= lines", () => {
+    const reuse = (
+      ts: number,
+      id: number,
+      prev: string,
+      next: string,
+      pkt: number,
+      seq: number,
+      closeX: number,
+      openX: number,
+    ) =>
+      `${ts.toFixed(3)} Net [Info]: Reusing id=${id}, previously had ${prev}, new object: ${next}. ` +
+      `Packet=${pkt} (seq=${seq}), close xmit id : ${closeX}, open transmit id : ${openX}, message crc: 1, old message crc: 2, was queued: 0`;
+
+    const run = runParser([
+      '100.000 Sys [Info]: Client loaded {"name":"SolNode25_EliteAlert"} with MissionInfo:',
+      "100.100 Game [Info]: OnStateStarted, mission type=MT_TERRITORY",
+      "100.200 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_TERRITORY with location SolNode25",
+      "101.000 Game [Info]: SilvieNyan\uE000 loadout loader finished.",
+      "102.000 Game [Info]: ..Mikaela.Hyakuya..\uE000 loadout loader finished.",
+      "120.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/OperatorMission/BattleBegins/DBattleBeginsOperatorVoiceD",
+      "130.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/GenericMissions/InterceptionTowerCaptured/InterTowerCapturedLotusTransmission",
+      "490.000 Sys [Info]: Created /Lotus/Interface/DefenseReward.swf",
+      "510.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/GenericMissions/InterceptionTowerCaptured/InterTowerCapturedLotusTransmission",
+      reuse(
+        600,
+        10,
+        "CorpusEliteShieldDroneAvatar100",
+        "GasLaserCannonBipedAvatar200",
+        500,
+        40000,
+        200,
+        15000,
+      ),
+      reuse(
+        602,
+        11,
+        "GasEliteSpacemanAvatar101",
+        "CorpusEliteShieldDroneAvatar201",
+        520,
+        40010,
+        210,
+        35000,
+      ),
+      reuse(605, 10, "GasLaserCannonBipedAvatar200", "AlloyPlate", 540, 40020, 530, 40000),
+      reuse(606, 11, "CorpusEliteShieldDroneAvatar201", "HealthIncrease", 550, 40030, 545, 40010),
+      "880.000 Sys [Info]: Created /Lotus/Interface/DefenseReward.swf",
+      eomLine(890),
+    ]);
+
+    expect(run?.hostTelemetry).toBe(false);
+    expect(run?.clientTelemetry).toBe(true);
+    expect(run?.missionType).toBe("interception");
+    expect(run?.solNode).toBe("SolNode25");
+    expect(run?.players).toEqual(["SilvieNyan", "..Mikaela.Hyakuya.."]);
+    expect(run?.rotations).toBe(2);
+    expect(run?.drones).toBe(2);
+    expect(run?.totalEnemies).toBe(4);
+    expect(run?.durationSec).toBeCloseTo(760, 3);
+    expect(run?.stats?.clientEstimated).toBe(true);
+    expect(run?.stats?.pauseIntervals).toEqual([{ start: 490, end: 510 }]);
+    expect(run?.stats?.enemyComposition).toEqual([
+      { name: "Corpus Elite Shield Drone", count: 2 },
+      { name: "Gas Elite Spaceman", count: 1 },
+      { name: "Gas Laser Cannon Biped", count: 1 },
+    ]);
+  });
+
+  it("reconstructs client Defense and Disruption runs with network reuse lines", () => {
+    const reuse = (ts: number, id: number, next: string, pkt: number, seq: number) =>
+      `${ts.toFixed(3)} Net [Info]: Reusing id=${id}, previously had AlloyPlate, new object: ${next}. ` +
+      `Packet=${pkt} (seq=${seq}), close xmit id : 10, open transmit id : 5, message crc: 1, old message crc: 2, was queued: 0`;
+
+    const defense = runParser([
+      missionLine(100, "Arbitration: Casta Defense (Ceres)"),
+      mtLine(101, "MT_DEFENSE"),
+      reuse(120, 1, "CorpusEliteShieldDroneAvatar10", 10, 100),
+      rewardLine(300),
+      reuse(320, 2, "CorpusEliteShieldDroneAvatar11", 20, 200),
+      rewardLine(500),
+      eomLine(510),
+    ]);
+    expect(defense?.hostTelemetry).toBe(false);
+    expect(defense?.clientTelemetry).toBe(true);
+    expect(defense?.drones).toBe(2);
+    expect(defense?.stats?.pauseIntervals).toEqual([{ start: 300, end: 320 }]);
+
+    const disruption = runParser([
+      missionLine(100, "Kappa (Sedna) - Arbitration"),
+      mtLine(101, "MT_ARTIFACT"),
+      modeStateLine(110, 3),
+      reuse(150, 1, "CorpusEliteShieldDroneAvatar10", 10, 100),
+      clientRewardLine(300),
+      modeStateLine(320, 3),
+      reuse(350, 2, "GasEliteSpacemanAvatar11", 20, 200),
+      clientRewardLine(500),
+      eomLine(510),
+    ]);
+    expect(disruption?.hostTelemetry).toBe(false);
+    expect(disruption?.clientTelemetry).toBe(true);
+    expect(disruption?.drones).toBe(1);
+    expect(disruption?.totalEnemies).toBe(2);
+    expect(disruption?.stats?.pauseIntervals).toEqual([{ start: 300, end: 320 }]);
+  });
+
+  it("populates enemyComposition on host runs", () => {
+    const run = runParser([
+      missionLine(100, "Arbitration: Casta Defense (Ceres)"),
+      droneLine(110),
+      droneLine(120),
+      enemyLine(130, "GrineerLancerAgent", 5),
+      enemyLine(131, "GrineerLancerAgent", 6),
+      enemyLine(132, "DecorativeAgent", 6),
+      enemyLine(133, "DecorativeAgent", 6),
+    ]);
+    expect(run?.hostTelemetry).toBe(true);
+    expect(run?.clientTelemetry).toBe(false);
+    expect(run?.stats?.enemyComposition).toEqual([
+      { name: "Corpus Elite Shield Drone", count: 2 },
+      { name: "Grineer Lancer", count: 2 },
+    ]);
+  });
+
+  it("ignores InterTowerCaptured after the first reward when determining client run start", () => {
+    const reuse = (
+      ts: number,
+      id: number,
+      prev: string,
+      next: string,
+      pkt: number,
+      seq: number,
+      closeX: number,
+      openX: number,
+    ) =>
+      `${ts.toFixed(3)} Net [Info]: Reusing id=${id}, previously had ${prev}, new object: ${next}. ` +
+      `Packet=${pkt} (seq=${seq}), close xmit id : ${closeX}, open transmit id : ${openX}, message crc: 1, old message crc: 2, was queued: 0`;
+
+    const run = runParser([
+      '1050.000 Script [Info]: ThemedSquadOverlay.lua: LoadLevelMsg received. Client joining mission in-progress: {"name":"SolNode25_EliteAlert"}',
+      "1053.000 Game [Info]: OnStateStarted, mission type=MT_TERRITORY",
+      "1624.000 Sys [Info]: Created /Lotus/Interface/DefenseReward.swf",
+      "1652.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/GenericMissions/InterceptionTowerCaptured/InterTowerCapturedLotusTransmission",
+      reuse(1858, 10, "CorpusEliteShieldDroneAvatar100", "AlloyPlate", 500, 600000, 200, 120000),
+      reuse(1860, 11, "CorpusEliteShieldDroneAvatar101", "AlloyPlate", 510, 600010, 210, 440000),
+      "2039.000 Sys [Info]: Created /Lotus/Interface/DefenseReward.swf",
+      reuse(2050, 12, "GasEliteSpacemanAvatar200", "AlloyPlate", 520, 600020, 220, 600015),
+    ]);
+
+    expect(run?.clientTelemetry).toBe(true);
+    expect(run?.drones).toBe(2);
+    // R2 capture (1652) is after R1 reward (1624), so R1 keeps its pre-wrap drone.
+    expect(run?.stats?.droneTimestamps[0]).toBeLessThan(1624);
+    expect(run?.durationSec).toBeCloseTo(2039 - 1053, 0);
+  });
 });

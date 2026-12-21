@@ -1,4 +1,5 @@
 import type {
+  ArbiEnemyCount,
   ArbiInterval,
   ArbiMissionType,
   ArbiRunStats,
@@ -6,12 +7,17 @@ import type {
   ArbiSpawnPoint,
   ArbiWaveEntry,
 } from "../config/shared/arbiTypes";
-import { ARBI_EARLY_WAVE_CAP, ARBI_SPAWN_DATA_VERSION } from "../config/shared/arbiTypes";
+import {
+  ARBI_CLIENT_ANALYSIS_VERSION,
+  ARBI_EARLY_WAVE_CAP,
+  ARBI_SPAWN_DATA_VERSION,
+} from "../config/shared/arbiTypes";
 import {
   ARBI_SATURATION_THRESHOLD,
   computeVitusModel,
   mergeIntervals,
 } from "../config/shared/arbiMath";
+import { createClientNetTracker, humanizeUnitName, NET_REUSE_HINT } from "./arbiClientNet";
 
 export const EE_LOG_LINE_TS = /^[^\d]*(\d+\.\d+)/;
 const MISSION_NAME = /Script \[Info\]: ThemedSquadOverlay\.lua: Mission name: (.*)/;
@@ -58,6 +64,12 @@ export const STATE_STARTED = /Game \[Info\]: OnStateStarted, mission type=(MT_[A
 
 // Every squad member logs one of these while loading into the mission.
 const LOADOUT_LOADED = /Game \[Info\]: (.+?) loadout loader finished/;
+const PLAYER_PUA_GLYPHS = /[\uE000-\uF8FF]+/g;
+const INTER_TOWER_CAPTURED =
+  /TRANSMISSION: Received Transmission: \/Lotus\/Sounds\/Dialog\/GenericMissions\/InterceptionTowerCaptured\//;
+const BATTLE_BEGINS =
+  /TRANSMISSION: Received Transmission: \/Lotus\/Sounds\/Dialog\/OperatorMission\/BattleBegins\//;
+const CLIENT_DISRUPTION_ROUND_START = /SentientArtifactMission\.lua: ModeState = 3\b/;
 
 // Confirmed abort and EOM inventory commit are reliable run ends.
 // EndOfMatch initialization repeats mid-mission and is unsafe here.
@@ -133,6 +145,8 @@ export interface ArbiParsedRun {
   /** False for client-side runs, whose logs carry no AI data to analyze, and for a run
    * that began as a client and became the host: its enemy lines cover only the later part. */
   hostTelemetry: boolean;
+  /** True when a client run reconstructed stats from network reuse lines. */
+  clientTelemetry: boolean;
   /** Squad member names in load order, the local player included. */
   players: string[];
   stats: ArbiRunStats | null;
@@ -220,6 +234,10 @@ interface RunState {
   roundStarts: number[];
   roundEnds: number[];
   preciseStartSec: number | null;
+  lastSeenTs: number;
+  clientBattleStartSec: number | null;
+  firstInterCaptureSec: number | null;
+  clientNet: ReturnType<typeof createClientNetTracker>;
 }
 
 function classifyMission(missionName: string): {
@@ -352,6 +370,10 @@ export function createArbiParser(): ArbiParser {
       roundStarts: [],
       roundEnds: [],
       preciseStartSec: null,
+      lastSeenTs: gameTimeSec,
+      clientBattleStartSec: null,
+      firstInterCaptureSec: null,
+      clientNet: createClientNetTracker(),
     };
     return { type: "run-start", missionName, node, missionType, gameTimeSec };
   }
@@ -399,6 +421,8 @@ export function createArbiParser(): ArbiParser {
 
     if (!run) return null;
 
+    if (ts > 0) run.lastSeenTs = ts;
+
     if (ABORT_CONFIRMED.test(line)) {
       if (ts > 0) {
         run.runEndSec = ts;
@@ -416,7 +440,7 @@ export function createArbiParser(): ArbiParser {
 
     const loadout = line.match(LOADOUT_LOADED);
     if (loadout) {
-      const player = loadout[1].trim();
+      const player = loadout[1].replace(PLAYER_PUA_GLYPHS, "").trim();
       if (player && !run.players.includes(player)) run.players.push(player);
     }
 
@@ -521,6 +545,16 @@ export function createArbiParser(): ArbiParser {
     }
 
     if (!run.hostTelemetry) {
+      if (ts > 0 && BATTLE_BEGINS.test(line) && run.clientBattleStartSec === null) {
+        run.clientBattleStartSec = ts;
+      }
+      if (ts > 0 && INTER_TOWER_CAPTURED.test(line)) {
+        if (run.firstInterCaptureSec === null) run.firstInterCaptureSec = ts;
+        if (run.currentPauseStart !== null && ts > run.currentPauseStart) {
+          run.pauseIntervals.push({ start: run.currentPauseStart, end: ts });
+          run.currentPauseStart = null;
+        }
+      }
       if (run.missionType === "disruption" && CLIENT_DISRUPTION_ACTIVITY.test(line)) {
         run.eventCount++;
         if (ts > 0) run.lastActivitySec = Math.max(run.lastActivitySec, ts);
@@ -528,6 +562,30 @@ export function createArbiParser(): ArbiParser {
           run.rotations++;
           run.clientRotations++;
           run.rewardTimestamps.push(ts);
+          if (run.currentPauseStart === null) run.currentPauseStart = ts;
+        } else if (ts > 0 && CLIENT_DISRUPTION_ROUND_START.test(line)) {
+          if (run.clientBattleStartSec === null) run.clientBattleStartSec = ts;
+          if (run.currentPauseStart !== null && ts > run.currentPauseStart) {
+            run.pauseIntervals.push({ start: run.currentPauseStart, end: ts });
+            run.currentPauseStart = null;
+          }
+        }
+      }
+      if (line.includes(NET_REUSE_HINT)) {
+        const evTs = ts > 0 ? ts : run.lastSeenTs;
+        const hit = run.clientNet.feedReuseLine(line, evTs);
+        if (hit?.isEnemy && !run.leftMission) {
+          if (run.missionStartSec !== null) run.eventCount++;
+          if (evTs > 0) run.lastActivitySec = Math.max(run.lastActivitySec, evTs);
+          if (
+            run.currentPauseStart !== null &&
+            evTs > run.currentPauseStart + 5 &&
+            (run.missionType === "defense" ||
+              (run.missionType === "interception" && evTs - run.currentPauseStart > 45))
+          ) {
+            run.pauseIntervals.push({ start: run.currentPauseStart, end: evTs });
+            run.currentPauseStart = null;
+          }
         }
       }
       if (
@@ -594,7 +652,7 @@ export function createArbiParser(): ArbiParser {
     return null;
   }
 
-  function countValidEnemies(spawns: SpawnEvent[]): number {
+  function validHostSpawns(spawns: SpawnEvent[]): SpawnEvent[] {
     // An agent name is confirmed ticking if any consecutive named pair shows its
     // tick counter advancing; names only ever seen non-advancing are decorative.
     const named = spawns.filter((s) => s.name !== null);
@@ -611,11 +669,23 @@ export function createArbiParser(): ArbiParser {
     const nonTicking = new Set(
       [...suspected].filter((n) => !confirmed.has(n) && !FORCED_VALID_AGENTS.has(n)),
     );
-    let valid = 0;
-    for (const s of spawns) {
-      if (!s.name || !nonTicking.has(s.name)) valid++;
+    return spawns.filter((s) => !s.name || !nonTicking.has(s.name));
+  }
+
+  function buildHostEnemyComposition(valid: SpawnEvent[], drones: number): ArbiEnemyCount[] {
+    const counts = new Map<string, number>();
+    for (const s of valid) {
+      if (!s.name) continue;
+      const label = humanizeUnitName(s.name);
+      if (label) counts.set(label, (counts.get(label) ?? 0) + 1);
     }
-    return valid;
+    if (drones > 0) {
+      const droneLabel = "Corpus Elite Shield Drone";
+      counts.set(droneLabel, (counts.get(droneLabel) ?? 0) + drones);
+    }
+    return [...counts.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }
 
   /** Tick segments inside the window that count as gameplay. The whole-run buckets
@@ -761,17 +831,73 @@ export function createArbiParser(): ArbiParser {
     // rotation behind, so only the migration line catches that case.
     const migrated = r.hostTelemetry && (r.clientRotations > 0 || r.migrated);
     const clientSide = !r.hostTelemetry || migrated;
-    const drones = clientSide ? 0 : r.droneTimestamps.length;
-    const validSpawns = clientSide ? 0 : countValidEnemies(r.spawnEvents);
-    const totalEnemies = validSpawns + drones;
 
-    const startSec = migrated
-      ? (r.missionStartSec ?? r.runStartSec)
-      : (r.preciseStartSec ?? r.droneTimestamps[0] ?? r.missionStartSec ?? r.runStartSec);
+    const pauses =
+      r.currentPauseStart !== null
+        ? [...r.pauseIntervals, { start: r.currentPauseStart, end: r.lastActivitySec }]
+        : r.pauseIntervals;
+
+    const firstReward = r.rewardTimestamps[0];
+    const validBattleStart =
+      r.clientBattleStartSec !== null &&
+      (firstReward === undefined || r.clientBattleStartSec < firstReward)
+        ? r.clientBattleStartSec
+        : null;
+    const validInterCapture =
+      r.firstInterCaptureSec !== null &&
+      (firstReward === undefined || r.firstInterCaptureSec < firstReward)
+        ? r.firstInterCaptureSec
+        : null;
+    const clientStartSec =
+      validBattleStart ??
+      (validInterCapture !== null
+        ? Math.max(r.missionStartSec ?? r.runStartSec, validInterCapture - 10)
+        : null) ??
+      r.missionStartSec ??
+      r.runStartSec;
+    const clientResult =
+      clientSide && !migrated && r.clientNet.hasData()
+        ? r.clientNet.finalize({
+            startSec: clientStartSec,
+            rewardTimestamps: r.rewardTimestamps,
+            pauseIntervals: pauses,
+          })
+        : null;
+    const clientTelemetry = clientResult !== null;
+
+    let drones = 0;
+    let totalEnemies = 0;
+    let validSpawns: SpawnEvent[] = [];
+    if (clientResult) {
+      drones = clientResult.drones;
+      totalEnemies = clientResult.totalEnemies;
+    } else if (!clientSide) {
+      drones = r.droneTimestamps.length;
+      validSpawns = validHostSpawns(r.spawnEvents);
+      totalEnemies = validSpawns.length + drones;
+    }
+
+    let startSec: number;
+    if (clientResult) {
+      startSec =
+        validBattleStart === null &&
+        validInterCapture === null &&
+        clientResult.droneTimestamps.length > 0
+          ? clientResult.droneTimestamps[0]
+          : clientStartSec;
+    } else if (migrated) {
+      startSec = r.missionStartSec ?? r.runStartSec;
+    } else {
+      startSec = r.preciseStartSec ?? r.droneTimestamps[0] ?? r.missionStartSec ?? r.runStartSec;
+    }
+
     // A joined player's last activity is a reward, not the end: the mission carried on
     // to extraction, and its own end marker is the only place that shows it.
-    const windowEndSec =
-      clientSide && r.endedByMarker && r.runEndSec !== null
+    const windowEndSec = clientResult
+      ? r.rewardTimestamps.length > 0
+        ? Math.max(r.rewardTimestamps[r.rewardTimestamps.length - 1], clientResult.lastSpawnSec)
+        : Math.max(r.lastActivitySec, clientResult.lastSpawnSec)
+      : clientSide && r.endedByMarker && r.runEndSec !== null
         ? Math.max(r.lastActivitySec, r.runEndSec)
         : r.lastActivitySec;
     let durationSec = Math.max(0, windowEndSec - startSec);
@@ -782,9 +908,38 @@ export function createArbiParser(): ArbiParser {
     }
 
     let stats: ArbiRunStats | null = null;
-    // No enemy-spawn lines means no drones, enemies or timeline to analyze, so a joined
-    // player's run keeps no stats at all rather than a block of zeros.
-    if (hasFullStats(r) && !clientSide) {
+    if (hasFullStats(r) && clientResult) {
+      let avgDroneIntervalSec: number | null = null;
+      if (drones > 1) {
+        const firstDrone = clientResult.droneTimestamps[0];
+        const lastDrone = clientResult.droneTimestamps[drones - 1];
+        avgDroneIntervalSec = (lastDrone - firstDrone) / (drones - 1);
+      }
+      const model = computeVitusModel(r.rotations, r.wavesPerRotation, drones);
+      stats = {
+        killsPerDrone: drones > 0 ? totalEnemies / drones : 0,
+        avgDroneIntervalSec,
+        expectedVitusMean: model.mean,
+        expectedVitusStd: model.std,
+        vitusPerMin: durationSec > 0 ? model.mean / (durationSec / 60) : 0,
+        wavesPerRotation: r.wavesPerRotation,
+        droneTimestamps: clientResult.droneTimestamps,
+        rewardTimestamps: r.rewardTimestamps,
+        preciseStartSec: startSec,
+        lastActivitySec: windowEndSec,
+        saturationBuckets: clientResult.saturationBuckets,
+        waves: null,
+        pauseIntervals: mergeIntervals(pauses, { start: startSec, end: windowEndSec }),
+        idleIntervals: [],
+        rotationSaturationPct: clientResult.rotationSaturationPct,
+        spawnPoints: [],
+        spawnDataVersion: ARBI_SPAWN_DATA_VERSION,
+        enemyComposition: clientResult.enemyComposition,
+        clientEstimated: true,
+        clientAnalysisVersion: ARBI_CLIENT_ANALYSIS_VERSION,
+        saturationStartMin: clientResult.saturationStartMin,
+      };
+    } else if (hasFullStats(r) && !clientSide) {
       let avgDroneIntervalSec: number | null = null;
       if (drones > 1) {
         let sum = 0;
@@ -794,11 +949,6 @@ export function createArbiParser(): ArbiParser {
         avgDroneIntervalSec = sum / (drones - 1);
       }
       const model = computeVitusModel(r.rotations, r.wavesPerRotation, drones);
-      // A run that ends on a reward screen never logs the unpause that closes it.
-      const pauses =
-        r.currentPauseStart !== null
-          ? [...r.pauseIntervals, { start: r.currentPauseStart, end: r.lastActivitySec }]
-          : r.pauseIntervals;
       stats = {
         killsPerDrone: drones > 0 ? totalEnemies / drones : 0,
         avgDroneIntervalSec,
@@ -822,6 +972,7 @@ export function createArbiParser(): ArbiParser {
         rotationSaturationPct: buildRotationSaturation(r, startSec),
         spawnPoints: buildSpawnPoints(r),
         spawnDataVersion: ARBI_SPAWN_DATA_VERSION,
+        enemyComposition: buildHostEnemyComposition(validSpawns, drones),
       };
     }
 
@@ -839,6 +990,7 @@ export function createArbiParser(): ArbiParser {
       drones,
       totalEnemies,
       hostTelemetry: !clientSide,
+      clientTelemetry,
       players: r.players,
       stats,
     };

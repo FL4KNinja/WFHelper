@@ -6,7 +6,11 @@
   import { formatDuration, missionKindLabel } from "../../lib/arbi/arbiChartData.js";
   import { ARBI_MISSION_TYPE_KEYS } from "../../lib/arbi/arbiLabels.js";
   import { isIncompleteRun } from "../../lib/arbi/arbiCompare.js";
-  import { arbiHostCount, isClientRun } from "../../lib/arbi/arbiClientRun.js";
+  import {
+    arbiHostCount,
+    isClientRun,
+    isUnmeasuredClientRun,
+  } from "../../lib/arbi/arbiClientRun.js";
   import RunList from "./RunList.svelte";
 
   interface Props {
@@ -60,7 +64,8 @@
       <span
         data-arbi-client
         class="ml-1.5 rounded border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-text-muted"
-        title={$t("arbi.client.explain")}>{$t("arbi.client.badge")}</span
+        title={isUnmeasuredClientRun(run) ? $t("arbi.client.explain") : undefined}
+        >{$t("arbi.client.badge")}</span
       >
     {/if}
     {#if isIncompleteRun(run)}
@@ -103,7 +108,7 @@
   <td class="px-3 py-2 text-right text-text-secondary">{run.rotations}</td>
   <td
     class="px-3 py-2 text-right text-text-secondary"
-    title={isClientRun(run) ? $t("arbi.client.explain") : undefined}
+    title={isUnmeasuredClientRun(run) ? $t("arbi.client.explain") : undefined}
   >
     {arbiHostCount(run, run.drones)}
   </td>

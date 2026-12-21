@@ -118,6 +118,20 @@ describe("arbiPersonalBest", () => {
     expect(arbiPersonalBest(client, [host, client])).toEqual([]);
   });
 
+  it("includes analyzed client runs in personal-best pools", () => {
+    const host = makeRun("host", { ...base, drones: 20 });
+    const analyzed = makeRun("client-net", {
+      ...base,
+      clientSide: true,
+      clientTelemetry: true,
+      drones: 40,
+      totalEnemies: 400,
+    });
+    const [dpm] = arbiPersonalBest(analyzed, [host, analyzed], ["dronesPerMin"]);
+    expect(dpm.isPb).toBe(true);
+    expect(dpm.poolSize).toBe(2);
+  });
+
   it("omits a metric the run cannot supply", () => {
     const run = makeRun("run", { ...base, stats: null });
     expect(arbiPersonalBest(run, [run])).toHaveLength(1);

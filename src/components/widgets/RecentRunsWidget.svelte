@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
 
   import { formatDuration } from "../../lib/arbi/arbiChartData.js";
-  import { isClientRun } from "../../lib/arbi/arbiClientRun.js";
+  import { isClientRun, isUnmeasuredClientRun } from "../../lib/arbi/arbiClientRun.js";
   import { tr, locale } from "../../lib/i18n.js";
   import { formatNamedDate } from "../../lib/dateFormat.js";
   import { dateFormat } from "../../stores/preferences.js";
@@ -64,7 +64,8 @@
             <span
               data-arbi-client
               class="ml-1 rounded border border-border px-1 py-0.5 text-[0.6rem] uppercase tracking-wide text-text-muted"
-              title={$tr("arbi.client.explain")}>{$tr("arbi.client.badge")}</span
+              title={isUnmeasuredClientRun(run) ? $tr("arbi.client.explain") : undefined}
+              >{$tr("arbi.client.badge")}</span
             >
           {/if}
         </span>

@@ -145,8 +145,11 @@ describe("buildArbiSummaryPayload", () => {
     }
   });
 
-  it("skips a client run, whose drone and enemy counts were never measured", () => {
+  it("skips an unmeasured client run, and allows an analyzed client run", () => {
     expect(buildArbiSummaryPayload(makeRun({ clientSide: true }))).toBeNull();
+    expect(
+      buildArbiSummaryPayload(makeRun({ clientSide: true, clientTelemetry: true })),
+    ).not.toBeNull();
     expect(buildArbiSummaryPayload(makeRun({ clientSide: false }))).not.toBeNull();
   });
 

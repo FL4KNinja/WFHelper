@@ -295,4 +295,24 @@ describe("client runs", () => {
     ];
     expect(arbiClientRunsLeftOut(runs, reference, "filtered")).toBe(1);
   });
+
+  it("includes analyzed client runs in metrics, pools, and comparisons", () => {
+    const host = makeRun({ id: "host", drones: 20, totalEnemies: 200 });
+    const analyzed = makeRun({
+      id: "client-net",
+      clientSide: true,
+      clientTelemetry: true,
+      drones: 40,
+      totalEnemies: 400,
+      stats: makeStats({ avgDroneIntervalSec: 1.5, expectedVitusMean: 100, vitusPerMin: 10 }),
+    });
+    expect(arbiMetricValue(analyzed, "drones")).toBe(40);
+    expect(arbiMetricValue(analyzed, "dronesPerMin")).toBeCloseTo(4, 6);
+    expect(arbiUsableRuns([host, analyzed]).map((r) => r.id)).toEqual(["host", "client-net"]);
+    expect(arbiClientRunsLeftOut([host, analyzed], host, "filtered")).toBe(0);
+    const rows = buildArbiComparison([host, analyzed], [host, analyzed]);
+    const drones = rows.find((r) => r.metric.key === "drones");
+    expect(drones?.cells.map((c) => c.best)).toEqual([false, true]);
+    expect(drones?.average).toBe(30);
+  });
 });

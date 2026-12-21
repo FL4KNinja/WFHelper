@@ -6,10 +6,18 @@ import { createRunTracker } from "./runTracker";
 import { createArbiParser } from "./arbiRunParser";
 import type { ArbiParsedRun } from "./arbiRunParser";
 import type { ArbiRunEndReason, ArbiRunRecord, ArbiSkippedRun } from "../config/shared/arbiTypes";
-import { ARBI_SPAWN_DATA_VERSION } from "../config/shared/arbiTypes";
+import { ARBI_CLIENT_ANALYSIS_VERSION, ARBI_SPAWN_DATA_VERSION } from "../config/shared/arbiTypes";
 import { normalizeErrorMessage } from "../config/shared/errors";
+import { loadRegionTranslation, nodeLabel } from "./regionNames";
 
 const log = withScope("arbiRunTracker");
+
+/** Resolves a raw SolNode id into its human-readable "Node (Planet)" name when known. */
+function _resolveNodeName(node: string, solNode: string | null): string {
+  if (!solNode || node !== solNode) return node;
+  const resolved = nodeLabel(loadRegionTranslation(), solNode);
+  return resolved && resolved !== "Unknown" ? resolved : node;
+}
 
 /** Same floor the summary overlay uses - shorter runs aren't worth an entry. */
 const MIN_SAVED_ROTATIONS = 2;
@@ -59,7 +67,7 @@ const tracker = createRunTracker<ArbiParsedRun, ArbiRunEndReason, ArbiRunRecord>
       startedAt: run.startedAt,
       endedAt: run.startedAt + gameElapsedMs,
       missionName: parsed.missionName,
-      node: parsed.node,
+      node: _resolveNodeName(parsed.node, parsed.solNode),
       missionType: parsed.missionType,
       missionTypeRaw: parsed.missionTypeRaw,
       solNode: parsed.solNode,
@@ -74,8 +82,9 @@ const tracker = createRunTracker<ArbiParsedRun, ArbiRunEndReason, ArbiRunRecord>
       source: "live",
       stats: parsed.stats,
       players: parsed.players,
-      // Only the host's log has the enemy-spawn lines; the record says so instead of zeros standing in.
+      // Client runs carry clientSide; reconstructed ones also set clientTelemetry.
       ...(parsed.hostTelemetry ? {} : { clientSide: true }),
+      ...(parsed.clientTelemetry ? { clientTelemetry: true } : {}),
     };
     _fillMeasuredVitus(record);
     return record;
@@ -84,8 +93,8 @@ const tracker = createRunTracker<ArbiParsedRun, ArbiRunEndReason, ArbiRunRecord>
     `${record.node} (${record.missionType}), ` +
     `${record.rotations} rotations, ${record.drones} drones, end=${record.endReason}`,
   sameTarget: (a, b) => a.node === b.node,
-  // Full stats beat none.
-  richness: (record) => (record.stats !== null ? 1 : 0),
+  // Host stats outrank reconstructed client stats, which outrank unmeasured runs.
+  richness: (record) => (record.stats === null ? 0 : record.clientSide ? 1 : 2),
   adoptAnnotations(winner, loser) {
     if (_isPlayerVitus(winner)) return;
     // A measured or empty figure on the winner yields to what the player entered.
@@ -252,6 +261,39 @@ async function _backfillCadence(): Promise<void> {
   );
 }
 
+/** Client runs saved before the current network analysis version re-read their log once. */
+async function _backfillClientStats(): Promise<void> {
+  const pending = tracker
+    .getRuns()
+    .filter(
+      (r) =>
+        r.clientSide === true &&
+        ((r.stats === null && r.clientTelemetry !== true) ||
+          (r.stats?.clientEstimated === true &&
+            r.stats.clientAnalysisVersion !== ARBI_CLIENT_ANALYSIS_VERSION)) &&
+        _hasStoredLog(r),
+    );
+  if (pending.length === 0) return;
+  let filled = 0;
+  for (const run of pending.slice(0, MAX_CADENCE_BACKFILL)) {
+    try {
+      const reparsed = await _reparseStoredLog(run);
+      if (!reparsed?.clientTelemetry) continue;
+      run.drones = reparsed.drones;
+      run.totalEnemies = reparsed.totalEnemies;
+      run.durationSec = reparsed.durationSec;
+      run.stats = reparsed.stats;
+      run.clientTelemetry = true;
+      if (run.node === run.solNode) run.node = _resolveNodeName(run.node, run.solNode ?? null);
+      filled++;
+    } catch (err) {
+      log.warn(`[Arbi] Client stats backfill failed for ${run.id}:`, normalizeErrorMessage(err));
+    }
+  }
+  if (filled > 0) tracker.saveIndex();
+  log.info(`[Arbi] Client stats backfilled for ${filled} of ${pending.length} stored run(s)`);
+}
+
 export function initArbiTracker(): void {
   tracker.init();
   // One chain: each gunzip awaits, so startup keeps its event loop either way.
@@ -259,6 +301,7 @@ export function initArbiTracker(): void {
   // unhandled rejection and take the main process down.
   _backfillPromise = _backfillPlayers()
     .then(_backfillCadence)
+    .then(_backfillClientStats)
     .catch((err) => log.warn("[Arbi] Backfill pass failed:", normalizeErrorMessage(err)));
 }
 

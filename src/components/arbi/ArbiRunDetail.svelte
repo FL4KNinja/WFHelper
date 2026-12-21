@@ -16,6 +16,7 @@
   import ArbiRotationGrid from "./ArbiRotationGrid.svelte";
   import ArbiTimeline from "./ArbiTimeline.svelte";
   import ArbiDroneCadenceChart from "./ArbiDroneCadenceChart.svelte";
+  import ArbiEnemyComposition from "./ArbiEnemyComposition.svelte";
   import ArbiSpawnMap from "./ArbiSpawnMap.svelte";
   import type { ArbiRunRecord } from "../../types/ipc.js";
   import { deleteArbiRun, updateArbiNotes, updateArbiTags } from "../../stores/arbiRuns.js";
@@ -23,7 +24,12 @@
   import { ARBI_MISSION_TYPE_KEYS } from "../../lib/arbi/arbiLabels.js";
   import { hasCadenceData } from "../../lib/arbi/arbiCadence.js";
   import { isIncompleteRun } from "../../lib/arbi/arbiCompare.js";
-  import { arbiDetailSections, arbiKpiKeys, isClientRun } from "../../lib/arbi/arbiClientRun.js";
+  import {
+    arbiDetailSections,
+    arbiKpiKeys,
+    isClientRun,
+    isUnmeasuredClientRun,
+  } from "../../lib/arbi/arbiClientRun.js";
   import { arbiPersonalBest, type ArbiTrendMetric } from "../../lib/arbi/arbiTrends.js";
   import type { MessageKey } from "../../lib/i18n.js";
   import type { ArbiRunEndReason } from "../../../config/shared/arbiTypes.js";
@@ -317,7 +323,9 @@
           {#if run.source === "imported"}· {$tr("common.imported")}{/if}
           {#if isClientRun(run)}
             ·
-            <span data-arbi-client title={$tr("arbi.client.explain")}
+            <span
+              data-arbi-client
+              title={isUnmeasuredClientRun(run) ? $tr("arbi.client.explain") : undefined}
               >{$tr("arbi.client.badge")}</span
             >
           {/if}
@@ -470,6 +478,7 @@
         <ArbiDroneCadenceChart {stats} />
         <ArbiClearMap {stats} missionType={run.missionType} />
       </div>
+      <ArbiEnemyComposition {stats} />
       <ArbiSpawnMap {stats} {run} />
     {:else if sections.clientNotice}
       <ThemedPanel className="p-5">

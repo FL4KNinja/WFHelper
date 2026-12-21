@@ -127,6 +127,25 @@ describe("arbiDetailSections", () => {
     expect(arbiDetailSections(makeRun({ stats: null })).vitusEntry).toBe(true);
   });
 
+  it("shows full KPIs and charts for an analyzed client run", () => {
+    const analyzed = makeRun({ clientSide: true, clientTelemetry: true, stats: STATS });
+    expect(arbiHostCount(analyzed, 1234)).toBe((1234).toLocaleString());
+    expect(arbiKpiKeys(analyzed)).toEqual([
+      "drones",
+      "enemies",
+      "kpd",
+      "duration",
+      "interval",
+      "vpm",
+    ]);
+    expect(arbiDetailSections(analyzed)).toEqual({
+      charts: true,
+      confidence: true,
+      clientNotice: false,
+      vitusEntry: true,
+    });
+  });
+
   it("shows everything for a host run with stats and no client note", () => {
     expect(arbiDetailSections(makeRun())).toEqual({
       charts: true,
@@ -148,6 +167,10 @@ describe("client run wording", () => {
   const KEYS = [
     "arbi.client.badge",
     "arbi.client.explain",
+    "arbi.saturation.descEstimated",
+    "arbi.saturation.descEstimatedFrom",
+    "arbi.composition.title",
+    "arbi.composition.desc",
     "arbi.col.vitus",
     "arbi.vitus.clientTitle",
     "arbi.vitus.clientDesc",
