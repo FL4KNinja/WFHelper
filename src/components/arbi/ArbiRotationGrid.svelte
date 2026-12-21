@@ -4,15 +4,20 @@
   import type { ArbiRunStats } from "../../types/ipc.js";
   import {
     dronesPerRotation,
+    fiveMinuteIntervals,
     formatDuration,
     relativePerformanceHue,
     rotationClearCells,
   } from "../../lib/arbi/arbiChartData.js";
 
   export let stats: ArbiRunStats;
+  export let intervalMode = false;
 
-  $: counts = dronesPerRotation(stats);
-  $: durations = rotationClearCells(stats);
+  $: intervals = intervalMode ? fiveMinuteIntervals(stats) : [];
+  $: counts = intervalMode ? intervals.map((b) => b.drones) : dronesPerRotation(stats);
+  $: durations = intervalMode
+    ? intervals.map((b) => ({ durationSec: b.durationSec }))
+    : rotationClearCells(stats);
   $: minVal = counts.length ? Math.min(...counts) : 0;
   $: maxVal = counts.length ? Math.max(...counts) : 0;
   $: avgVal = counts.length ? counts.reduce((sum, c) => sum + c, 0) / counts.length : 0;
@@ -39,9 +44,13 @@
       {#each counts as count, i (i)}
         <div
           class="flex flex-col items-center justify-center rounded-sm bg-bg-raised px-1.5 py-1.5 leading-tight"
-          title={$tr("arbi.rotations.round", { n: String(i + 1) })}
+          title={intervalMode && intervals[i]
+            ? intervals[i].label
+            : $tr("arbi.rotations.round", { n: String(i + 1) })}
         >
-          <span class="text-[10px] text-text-muted">R{i + 1}</span>
+          <span class="text-[10px] text-text-muted">
+            {intervalMode && intervals[i] ? intervals[i].label : `R${i + 1}`}
+          </span>
           <span class="text-sm font-bold" style="color:{color(count)}">{count}</span>
           {#if durations[i]}
             <span class="font-mono text-[10px] text-text-muted">

@@ -12,7 +12,15 @@
     waveClearCells,
   } from "../../lib/arbi/arbiChartData.js";
 
-  const { stats, missionType }: { stats: ArbiRunStats; missionType: ArbiMissionType } = $props();
+  const {
+    stats,
+    missionType,
+    saturationThreshold = ARBI_SATURATION_THRESHOLD,
+  }: {
+    stats: ArbiRunStats;
+    missionType: ArbiMissionType;
+    saturationThreshold?: number;
+  } = $props();
 
   /** Above this per-wave clear time the box is flagged slow (reference threshold). */
   const SLOW_WAVE_SEC = 25;
@@ -98,7 +106,7 @@
                 index: String(cell.index),
                 time: formatClock(cell.durationSec),
                 pct: cell.saturationPct.toFixed(0),
-                count: String(ARBI_SATURATION_THRESHOLD),
+                count: String(saturationThreshold),
               })}
         >
           <span class="font-mono text-xs font-bold">{formatClock(cell.durationSec)}</span>
@@ -129,7 +137,7 @@
       {/if}
       <span>
         {$tr("arbi.clearMap.legend.saturation", {
-          count: String(ARBI_SATURATION_THRESHOLD),
+          count: String(saturationThreshold),
         })}
       </span>
     </p>

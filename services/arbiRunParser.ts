@@ -13,9 +13,9 @@ import {
   ARBI_SPAWN_DATA_VERSION,
 } from "../config/shared/arbiTypes";
 import {
-  ARBI_SATURATION_THRESHOLD,
   computeVitusModel,
   mergeIntervals,
+  saturationThresholdFor,
 } from "../config/shared/arbiMath";
 import { createClientNetTracker, humanizeUnitName, NET_REUSE_HINT } from "./arbiClientNet";
 
@@ -65,6 +65,9 @@ export const STATE_STARTED = /Game \[Info\]: OnStateStarted, mission type=(MT_[A
 // Every squad member logs one of these while loading into the mission.
 const LOADOUT_LOADED = /Game \[Info\]: (.+?) loadout loader finished/;
 const PLAYER_PUA_GLYPHS = /[\uE000-\uF8FF]+/g;
+// Squad-member join line emitted on both host and client; used to align Disruption/Survival zero.
+const SQUAD_MEMBER_JOIN = /Net \[Info\]: AddSquadMember:/;
+const LAST_JOIN_WINDOW_SEC = 600;
 const INTER_TOWER_CAPTURED =
   /TRANSMISSION: Received Transmission: \/Lotus\/Sounds\/Dialog\/GenericMissions\/InterceptionTowerCaptured\//;
 const BATTLE_BEGINS =
@@ -115,6 +118,8 @@ const HOST_MIGRATION = /ClientImpl::DisconnectCleanup \[host promotion mode=(\d+
 
 const SATURATION_BUCKET_WIDTH = 3;
 const SATURATION_MAX_COUNT = 30;
+const HIGH_CAP_SATURATION_BUCKET_WIDTH = 5;
+const HIGH_CAP_SATURATION_MAX_COUNT = 50;
 /** Tick-sample gaps longer than this are load screens/host stalls, not gameplay. */
 const SATURATION_MAX_SEGMENT_SEC = 29;
 
@@ -237,6 +242,7 @@ interface RunState {
   lastSeenTs: number;
   clientBattleStartSec: number | null;
   firstInterCaptureSec: number | null;
+  lastRealJoinSec: number | null;
   clientNet: ReturnType<typeof createClientNetTracker>;
 }
 
@@ -315,11 +321,13 @@ function buildSpawnPoints(r: RunState): ArbiSpawnPoint[] {
     .sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
 }
 
+function isIntervalMission(r: Pick<RunState, "missionType" | "missionTypeRaw">): boolean {
+  return r.missionType === "disruption" || r.missionTypeRaw === "MT_SURVIVAL";
+}
+
 function hasFullStats(run: RunState): boolean {
   return (
-    run.missionType === "defense" ||
-    run.missionType === "interception" ||
-    run.missionType === "disruption"
+    run.missionType === "defense" || run.missionType === "interception" || isIntervalMission(run)
   );
 }
 
@@ -373,6 +381,7 @@ export function createArbiParser(): ArbiParser {
       lastSeenTs: gameTimeSec,
       clientBattleStartSec: null,
       firstInterCaptureSec: null,
+      lastRealJoinSec: null,
       clientNet: createClientNetTracker(),
     };
     return { type: "run-start", missionName, node, missionType, gameTimeSec };
@@ -442,6 +451,18 @@ export function createArbiParser(): ArbiParser {
     if (loadout) {
       const player = loadout[1].replace(PLAYER_PUA_GLYPHS, "").trim();
       if (player && !run.players.includes(player)) run.players.push(player);
+    }
+
+    if (
+      ts > 0 &&
+      run.missionStartSec !== null &&
+      run.rewardTimestamps.length === 0 &&
+      SQUAD_MEMBER_JOIN.test(line)
+    ) {
+      const anchor = run.preciseStartSec ?? run.clientBattleStartSec ?? run.missionStartSec;
+      if (anchor === null || ts - anchor <= LAST_JOIN_WINDOW_SEC) {
+        run.lastRealJoinSec = ts;
+      }
     }
 
     const sync = line.match(SYNC_CONSUMABLES);
@@ -716,11 +737,12 @@ export function createArbiParser(): ArbiParser {
   }
 
   function saturationPctIn(r: RunState, startSec: number, endSec: number): number {
+    const threshold = saturationThresholdFor(r);
     let total = 0;
     let above = 0;
     eachSaturationSegment(r, startSec, endSec, (enemies, dur) => {
       total += dur;
-      if (enemies >= ARBI_SATURATION_THRESHOLD) above += dur;
+      if (enemies >= threshold) above += dur;
     });
     return total > 0 ? (above / total) * 100 : 0;
   }
@@ -736,21 +758,25 @@ export function createArbiParser(): ArbiParser {
   }
 
   function buildSaturation(r: RunState, startSec: number, endSec: number): ArbiSaturationBucket[] {
-    const numBuckets = Math.ceil(SATURATION_MAX_COUNT / SATURATION_BUCKET_WIDTH);
+    const bucketWidth = isIntervalMission(r)
+      ? HIGH_CAP_SATURATION_BUCKET_WIDTH
+      : SATURATION_BUCKET_WIDTH;
+    const maxCount = isIntervalMission(r) ? HIGH_CAP_SATURATION_MAX_COUNT : SATURATION_MAX_COUNT;
+    const numBuckets = Math.ceil(maxCount / bucketWidth);
     const seconds = new Array<number>(numBuckets).fill(0);
     let total = 0;
     eachSaturationSegment(r, startSec, endSec, (enemies, dur) => {
-      let idx = Math.floor(enemies / SATURATION_BUCKET_WIDTH);
+      let idx = Math.floor(enemies / bucketWidth);
       if (idx >= numBuckets - 1) idx = numBuckets - 1;
       seconds[idx] += dur;
       total += dur;
     });
     return seconds.map((sec, i) => {
-      const lo = i * SATURATION_BUCKET_WIDTH;
+      const lo = i * bucketWidth;
       const isLast = i === numBuckets - 1;
       return {
         minCount: lo,
-        label: isLast ? `${lo}+` : `${lo}-${lo + SATURATION_BUCKET_WIDTH - 1}`,
+        label: isLast ? `${lo}+` : `${lo}-${lo + bucketWidth - 1}`,
         seconds: sec,
         pct: total > 0 ? (sec / total) * 100 : 0,
       };
@@ -855,12 +881,16 @@ export function createArbiParser(): ArbiParser {
         : null) ??
       r.missionStartSec ??
       r.runStartSec;
+    const intervalMode = isIntervalMission(r);
     const clientResult =
       clientSide && !migrated && r.clientNet.hasData()
         ? r.clientNet.finalize({
             startSec: clientStartSec,
             rewardTimestamps: r.rewardTimestamps,
             pauseIntervals: pauses,
+            bucketWidth: intervalMode ? HIGH_CAP_SATURATION_BUCKET_WIDTH : SATURATION_BUCKET_WIDTH,
+            maxCount: intervalMode ? HIGH_CAP_SATURATION_MAX_COUNT : SATURATION_MAX_COUNT,
+            saturationThreshold: saturationThresholdFor(r),
           })
         : null;
     const clientTelemetry = clientResult !== null;
@@ -878,7 +908,9 @@ export function createArbiParser(): ArbiParser {
     }
 
     let startSec: number;
-    if (clientResult) {
+    if (intervalMode && r.lastRealJoinSec !== null) {
+      startSec = r.lastRealJoinSec;
+    } else if (clientResult) {
       startSec =
         validBattleStart === null &&
         validInterCapture === null &&
@@ -895,7 +927,13 @@ export function createArbiParser(): ArbiParser {
     // to extraction, and its own end marker is the only place that shows it.
     const windowEndSec = clientResult
       ? r.rewardTimestamps.length > 0
-        ? Math.max(r.rewardTimestamps[r.rewardTimestamps.length - 1], clientResult.lastSpawnSec)
+        ? intervalMode
+          ? Math.max(
+              r.rewardTimestamps[r.rewardTimestamps.length - 1],
+              clientResult.lastSpawnSec,
+              r.lastActivitySec,
+            )
+          : Math.max(r.rewardTimestamps[r.rewardTimestamps.length - 1], clientResult.lastSpawnSec)
         : Math.max(r.lastActivitySec, clientResult.lastSpawnSec)
       : clientSide && r.endedByMarker && r.runEndSec !== null
         ? Math.max(r.lastActivitySec, r.runEndSec)
@@ -958,7 +996,8 @@ export function createArbiParser(): ArbiParser {
         wavesPerRotation: r.wavesPerRotation,
         droneTimestamps: r.droneTimestamps,
         rewardTimestamps: r.rewardTimestamps,
-        preciseStartSec: r.preciseStartSec,
+        preciseStartSec:
+          intervalMode && r.lastRealJoinSec !== null ? r.lastRealJoinSec : r.preciseStartSec,
         lastActivitySec: r.lastActivitySec,
         saturationBuckets: buildSaturation(r, startSec, r.lastActivitySec),
         waves:

@@ -32,7 +32,7 @@ export interface ArbiWaveEntry {
 export const ARBI_EARLY_WAVE_CAP = 15;
 
 /** Bumped when client network reconstruction changes so stored client runs re-parse. */
-export const ARBI_CLIENT_ANALYSIS_VERSION = 2;
+export const ARBI_CLIENT_ANALYSIS_VERSION = 4;
 
 /** Bumped when the spawn-point shape changes; 2 is the first with `early`. */
 export const ARBI_SPAWN_DATA_VERSION = 2;

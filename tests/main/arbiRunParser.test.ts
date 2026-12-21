@@ -883,7 +883,7 @@ describe("a run joined as a client", () => {
     });
 
     it.each([
-      ["mot-survival", { rotations: 1, drones: 7, enemies: 7, stats: false }],
+      ["mot-survival", { rotations: 1, drones: 7, enemies: 7, stats: true }],
       ["oestrus-abort", { rotations: 0, drones: 0, enemies: 0, stats: false }],
       ["rhea-interception", { rotations: 1, drones: 5, enemies: 5, stats: true }],
       ["stoefler-defense", { rotations: 2, drones: 3, enemies: 8, stats: true }],
@@ -1221,5 +1221,54 @@ describe("a run joined as a client", () => {
     // R2 capture (1652) is after R1 reward (1624), so R1 keeps its pre-wrap drone.
     expect(run?.stats?.droneTimestamps[0]).toBeLessThan(1624);
     expect(run?.durationSec).toBeCloseTo(2039 - 1053, 0);
+  });
+
+  it("uses the last AddSquadMember before the first reward as startSec and 5-wide saturation on Disruption and Survival", () => {
+    const reuse = (
+      ts: number,
+      id: number,
+      prev: string,
+      next: string,
+      pkt: number,
+      seq: number,
+      closeX: number,
+      openX: number,
+    ) =>
+      `${ts.toFixed(3)} Net [Info]: Reusing id=${id}, previously had ${prev}, new object: ${next}. ` +
+      `Packet=${pkt} (seq=${seq}), close xmit id : ${closeX}, open transmit id : ${openX}, message crc: 1, old message crc: 2, was queued: 0`;
+
+    // Host Survival run: late AddSquadMember at 4100 sets zero; post-reward join at 4600 ignored.
+    const hostSurvival = runParser([
+      "4000.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Mot (Void) - Arbitration",
+      "4005.000 Game [Info]: OnStateStarted, mission type=MT_SURVIVAL",
+      "4020.000 Net [Info]: AddSquadMember: PlayerA, mm=aaa, squadCount=2",
+      "4030.000 Game [Info]: OnAgentCreated /Lotus/Types/Enemies/Corpus/CorpusEliteShieldDroneAgent1 MonitoredTicking 1",
+      "4100.000 Net [Info]: AddSquadMember: PlayerB, mm=bbb, squadCount=3",
+      "4400.000 Sys [Info]: Created /Lotus/Interface/SurvivalReward.swf",
+      "4600.000 Net [Info]: AddSquadMember: PlayerC, mm=ccc, squadCount=4",
+      "4700.000 Game [Info]: OnAgentCreated /Lotus/Types/Enemies/Corpus/CorpusEliteShieldDroneAgent2 MonitoredTicking 2",
+    ]);
+    expect(hostSurvival?.hostTelemetry).toBe(true);
+    expect(hostSurvival?.stats?.preciseStartSec).toBe(4100);
+    expect(hostSurvival?.durationSec).toBe(4700 - 4100);
+    expect(hostSurvival?.stats?.saturationBuckets[0].label).toBe("0-4");
+    expect(hostSurvival?.stats?.saturationBuckets.at(-1)?.label).toBe("45+");
+
+    // Client Disruption run: last AddSquadMember at 4337 sets zero; post-reward join at 5900 ignored.
+    const clientDisruption = runParser([
+      '4014.000 Script [Info]: ThemedSquadOverlay.lua: LoadLevelMsg received. Client joining mission in-progress: {"name":"SolNode308_EliteAlert"}',
+      "4017.000 Game [Info]: OnStateStarted, mission type=MT_ARTIFACT",
+      "4200.000 Net [Info]: AddSquadMember: P1, mm=111, squadCount=3",
+      "4337.000 Net [Info]: AddSquadMember: P2, mm=222, squadCount=4",
+      reuse(4400, 10, "AlloyPlate", "CorpusEliteShieldDroneAvatar100", 500, 600000, 500, 600000),
+      "5824.000 Script [Info]: SentientArtifactMission.lua: Disruption: Endless mission reward given (client)",
+      "5900.000 Net [Info]: AddSquadMember: P3, mm=333, squadCount=4",
+      reuse(6000, 11, "CorpusEliteShieldDroneAvatar100", "AlloyPlate", 520, 600020, 510, 600000),
+    ]);
+    expect(clientDisruption?.clientTelemetry).toBe(true);
+    expect(clientDisruption?.stats?.preciseStartSec).toBe(4337);
+    expect(clientDisruption?.durationSec).toBe(6000 - 4337);
+    expect(clientDisruption?.stats?.saturationBuckets[0].label).toBe("0-4");
+    expect(clientDisruption?.stats?.saturationBuckets.at(-1)?.label).toBe("45+");
   });
 });

@@ -17,9 +17,10 @@ const AVATAR_SUFFIX = /Avatar(?:Leader|Lead)?$/;
 const AGENT_SUFFIX = /Agent$/;
 const CLIENT_DRONE_BASE = "CorpusEliteShieldDroneAvatar";
 const CLIENT_NON_ENEMY =
-  /^(Tenno|AdultOperator|CombatOperator|Operator|Drifter|KubrowPet|CatbrowPet|Kavat|Helminth|Sentinel|MoaPet|HoundPet|LotusClone|RJCrew|MushroomPassiveTenno|Light|Specter|Replicant|VoidClone|PodMinion|Ally|Turret|Dropship|Decoy|Maggot|Rumbler|RollerSpecter)/i;
+  /^(Tenno|AdultOperator|CombatOperator|Operator|Drifter|KubrowPet|CatbrowPet|Kavat|Helminth|Sentinel|MoaPet|HoundPet|RJCrew|MushroomPassiveTenno|Light|Specter|Replicant|VoidClone|PodMinion|Ally|Turret|Dropship|Decoy|Maggot|Rumbler|RollerSpecter)/i;
 
 const MAX_CORPSE_POOL = 10;
+const SAT_CLOSE_LAG_SEC = 0.15;
 const SAT_MAX_SEGMENT_SEC = 29;
 const SAT_BUCKET_WIDTH = 3;
 const SAT_MAX_COUNT = 30;
@@ -63,6 +64,9 @@ interface ClientNetFinalizeOptions {
   startSec: number;
   rewardTimestamps: readonly number[];
   pauseIntervals: readonly ArbiInterval[];
+  bucketWidth?: number;
+  maxCount?: number;
+  saturationThreshold?: number;
 }
 
 interface ClientNetSummary {
@@ -95,7 +99,7 @@ function classifyClientAvatar(rawName: string): ClassifiedAvatar | null {
   if (!match) return null;
   const base = match[1];
   if (!AVATAR_SUFFIX.test(base)) return null;
-  if (CLIENT_NON_ENEMY.test(base) || base === "ShieldDroneAvatar") return null;
+  if (CLIENT_NON_ENEMY.test(base)) return null;
   return {
     unitKey: base.replace(AVATAR_SUFFIX, ""),
     isDrone: base === CLIENT_DRONE_BASE,
@@ -231,15 +235,15 @@ function overlapsPause(start: number, end: number, pauses: readonly ArbiInterval
   return false;
 }
 
-function emptySaturationBuckets(): ArbiSaturationBucket[] {
-  const count = Math.ceil(SAT_MAX_COUNT / SAT_BUCKET_WIDTH);
+function emptySaturationBuckets(bucketWidth: number, maxCount: number): ArbiSaturationBucket[] {
+  const count = Math.ceil(maxCount / bucketWidth);
   const out: ArbiSaturationBucket[] = [];
   for (let i = 0; i < count; i++) {
-    const lo = i * SAT_BUCKET_WIDTH;
+    const lo = i * bucketWidth;
     const isLast = i === count - 1;
     out.push({
       minCount: lo,
-      label: isLast ? `${lo}+` : `${lo}-${lo + SAT_BUCKET_WIDTH - 1}`,
+      label: isLast ? `${lo}+` : `${lo}-${lo + bucketWidth - 1}`,
       seconds: 0,
       pct: 0,
     });
@@ -252,11 +256,14 @@ function computeEstimatedSaturation(
   firstReuseTs: number,
   rewardTimestamps: readonly number[],
   pauseIntervals: readonly ArbiInterval[],
+  bucketWidth = SAT_BUCKET_WIDTH,
+  maxCount = SAT_MAX_COUNT,
+  saturationThreshold = ARBI_SATURATION_THRESHOLD,
 ): {
   buckets: ArbiSaturationBucket[];
   rotationSaturationPct: (number | null)[];
 } {
-  const buckets = emptySaturationBuckets();
+  const buckets = emptySaturationBuckets(bucketWidth, maxCount);
   const rotTotal = new Array<number>(rewardTimestamps.length).fill(0);
   const rotAbove = new Array<number>(rewardTimestamps.length).fill(0);
 
@@ -271,10 +278,11 @@ function computeEstimatedSaturation(
     ) {
       continue;
     }
+    const closeT = Math.max(enemy.spawnTs, enemy.closeTs - SAT_CLOSE_LAG_SEC);
     if (enemy.spawnTs > maxClosedSpawn) maxClosedSpawn = enemy.spawnTs;
     // 0: non-drone spawn, 1: non-drone close, 2: drone spawn, 3: drone close
     events.push({ t: enemy.spawnTs, kind: enemy.isDrone ? 2 : 0 });
-    events.push({ t: enemy.closeTs, kind: enemy.isDrone ? 3 : 1 });
+    events.push({ t: closeT, kind: enemy.isDrone ? 3 : 1 });
   }
 
   const warmup = maxClosedSpawn - firstReuseTs > SAT_WARMUP_MIN_SPAN_SEC ? SAT_WARMUP_SEC : 0;
@@ -336,7 +344,7 @@ function computeEstimatedSaturation(
     if (dt <= 0 || dt > SAT_MAX_SEGMENT_SEC) continue;
     if (overlapsPause(start, end, pauses)) continue;
     const val = samples[i].val;
-    const bIdx = Math.min(buckets.length - 1, Math.floor(val / SAT_BUCKET_WIDTH));
+    const bIdx = Math.min(buckets.length - 1, Math.floor(val / bucketWidth));
     buckets[bIdx].seconds += dt;
     totalSec += dt;
 
@@ -344,7 +352,7 @@ function computeEstimatedSaturation(
     while (rotIdx < rewardTimestamps.length && rewardTimestamps[rotIdx] < mid) rotIdx++;
     if (rotIdx < rewardTimestamps.length) {
       rotTotal[rotIdx] += dt;
-      if (val >= ARBI_SATURATION_THRESHOLD) rotAbove[rotIdx] += dt;
+      if (val >= saturationThreshold) rotAbove[rotIdx] += dt;
     }
   }
 
@@ -502,6 +510,9 @@ export function createClientNetTracker(): ClientNetTracker {
       firstReuseTs,
       opts.rewardTimestamps,
       opts.pauseIntervals,
+      opts.bucketWidth,
+      opts.maxCount,
+      opts.saturationThreshold,
     );
 
     return {

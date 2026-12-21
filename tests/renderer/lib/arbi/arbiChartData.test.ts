@@ -4,10 +4,12 @@ import {
   densestWindow,
   dpmSeries,
   dronesPerRotation,
+  fiveMinuteIntervals,
   formatBytes,
   formatClock,
   formatDuration,
   formatRunDate,
+  isFiveMinuteIntervalRun,
   median,
   missionKindLabel,
   overlapSeconds,
@@ -247,5 +249,71 @@ describe("missionKindLabel", () => {
     expect(missionKindLabel({ missionType: "defense", missionTypeRaw: "MT_DEFENSE" })).toBeNull();
     expect(missionKindLabel({ missionType: "other", missionTypeRaw: null })).toBeNull();
     expect(missionKindLabel({ missionType: "other" })).toBeNull();
+  });
+});
+
+describe("fiveMinuteIntervals", () => {
+  it("flags Disruption and Survival runs for 5-minute interval mode", () => {
+    expect(
+      isFiveMinuteIntervalRun({ missionType: "disruption", missionTypeRaw: "MT_ARTIFACT" }),
+    ).toBe(true);
+    expect(isFiveMinuteIntervalRun({ missionType: "other", missionTypeRaw: "MT_SURVIVAL" })).toBe(
+      true,
+    );
+    expect(isFiveMinuteIntervalRun({ missionType: "defense", missionTypeRaw: "MT_DEFENSE" })).toBe(
+      false,
+    );
+    expect(
+      isFiveMinuteIntervalRun({ missionType: "interception", missionTypeRaw: "MT_TERRITORY" }),
+    ).toBe(false);
+  });
+
+  it("buckets drones into 5-minute intervals and merges short trailing remainders", () => {
+    const stats = {
+      preciseStartSec: 100,
+      lastActivitySec: 720,
+      droneTimestamps: [110, 250, 399, 410, 500, 710],
+    } as ArbiRunStats;
+
+    const buckets = fiveMinuteIntervals(stats);
+    expect(buckets).toHaveLength(2);
+    expect(buckets[0]).toEqual({
+      index: 1,
+      label: "0-5m",
+      shortLabel: "5m",
+      drones: 3,
+      dpm: 0.6,
+      durationSec: 300,
+    });
+    // Trailing 20s [700, 720] merges into bucket 2 -> 320s total, 3 drones.
+    expect(buckets[1].index).toBe(2);
+    expect(buckets[1].label).toBe("5-10m");
+    expect(buckets[1].drones).toBe(3);
+    expect(buckets[1].durationSec).toBe(320);
+    expect(buckets[1].dpm).toBeCloseTo(3 / (320 / 60), 5);
+  });
+
+  it("keeps trailing remainders >= 30s as their own interval", () => {
+    const stats = {
+      preciseStartSec: 0,
+      lastActivitySec: 420,
+      droneTimestamps: [60, 120, 350, 400],
+    } as ArbiRunStats;
+
+    const buckets = fiveMinuteIntervals(stats);
+    expect(buckets).toHaveLength(2);
+    expect(buckets[0]).toMatchObject({
+      label: "0-5m",
+      shortLabel: "5m",
+      drones: 2,
+      durationSec: 300,
+    });
+    expect(buckets[1]).toMatchObject({
+      label: "5-7m",
+      shortLabel: "7m",
+      drones: 2,
+      durationSec: 120,
+    });
+    expect(buckets[1].dpm).toBeCloseTo(1, 5);
   });
 });

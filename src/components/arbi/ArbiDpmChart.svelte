@@ -2,9 +2,10 @@
   import { tr } from "../../lib/i18n.js";
   import ThemedPanel from "../ThemedPanel.svelte";
   import type { ArbiRunStats } from "../../types/ipc.js";
-  import { dpmSeries } from "../../lib/arbi/arbiChartData.js";
+  import { dpmSeries, fiveMinuteIntervals } from "../../lib/arbi/arbiChartData.js";
 
   export let stats: ArbiRunStats;
+  export let intervalMode = false;
 
   const W = 440;
   const H = 230;
@@ -14,7 +15,8 @@
 
   let tooltip: { text: string; x: number; y: number } | null = null;
 
-  $: series = dpmSeries(stats);
+  $: intervals = intervalMode ? fiveMinuteIntervals(stats) : [];
+  $: series = intervalMode ? intervals.map((b) => b.dpm) : dpmSeries(stats);
   $: minVal = series.length ? Math.floor(Math.min(...series)) : 0;
   $: maxVal = series.length ? Math.ceil(Math.max(...series)) : 1;
   $: range = maxVal - minVal || 1;
@@ -26,6 +28,8 @@
     y: GRAPH_H - ((val - minVal) / range) * GRAPH_H,
     val,
     rotation: i + 1,
+    label: intervalMode && intervals[i] ? intervals[i].label : "",
+    shortLabel: intervalMode && intervals[i] ? intervals[i].shortLabel : String(i + 1),
   }));
   $: pathD = points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x},${p.y}`).join(" ");
 
@@ -44,9 +48,10 @@
   })();
   $: xLabelStride = series.length > 12 ? Math.ceil(series.length / 12) : 1;
 
-  function showTooltip(e: MouseEvent, p: { val: number; rotation: number }): void {
+  function showTooltip(e: MouseEvent, p: { val: number; rotation: number; label: string }): void {
+    const prefix = p.label || $tr("arbi.rotations.round", { n: String(p.rotation) });
     tooltip = {
-      text: `${$tr("arbi.rotations.round", { n: String(p.rotation) })}: ${p.val.toFixed(1)} DPM`,
+      text: `${prefix}: ${p.val.toFixed(1)} DPM`,
       x: e.clientX,
       y: e.clientY,
     };
@@ -120,7 +125,7 @@
               x={p.x}
               y={GRAPH_H + 15}
               text-anchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"}
-              fill="var(--text-muted, #888)">{p.rotation}</text
+              fill="var(--text-muted, #888)">{p.shortLabel}</text
             >
           {/if}
         {/each}

@@ -8,6 +8,18 @@ import type { ArbiInterval } from "./arbiTypes";
  * renderer report the same number; the renderer re-exports it from arbiChartData. */
 export const ARBI_SATURATION_THRESHOLD = 15;
 
+/** High-cap missions (Disruption, Survival) track saturation at 30+ enemies. */
+const ARBI_HIGH_CAP_SATURATION_THRESHOLD = 30;
+
+export function saturationThresholdFor(run: {
+  missionType: string;
+  missionTypeRaw?: string | null;
+}): number {
+  return run.missionType === "disruption" || run.missionTypeRaw === "MT_SURVIVAL"
+    ? ARBI_HIGH_CAP_SATURATION_THRESHOLD
+    : ARBI_SATURATION_THRESHOLD;
+}
+
 /** Vitus drop chance per drone kill. */
 const VITUS_DROP_CHANCE = 0.15;
 /** Chance the Retriever mod doubles a drop (4 instead of 2 vitus). */

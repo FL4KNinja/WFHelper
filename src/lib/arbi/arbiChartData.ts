@@ -2,7 +2,10 @@ import type { ArbiInterval } from "../../../config/shared/arbiTypes.js";
 import type { ArbiRunRecord, ArbiRunStats } from "../../types/ipc.js";
 import { formatDateTime, type DateFormatOrder } from "../dateFormat.js";
 
-export { ARBI_SATURATION_THRESHOLD } from "../../../config/shared/arbiMath.js";
+export {
+  ARBI_SATURATION_THRESHOLD,
+  saturationThresholdFor,
+} from "../../../config/shared/arbiMath.js";
 
 /** Game-mode names for the engine MT_* types that show up as "other" arbis. */
 const MT_LABELS: Record<string, string> = {
@@ -90,6 +93,67 @@ export function dpmSeries(stats: ArbiRunStats): number[] {
   return dronesPerRotation(stats).map((count, i) => {
     const durationSec = Math.max(windows[i].end - windows[i].start, 10);
     return count / (durationSec / 60);
+  });
+}
+
+const FIVE_MIN_SEC = 300;
+const MIN_TRAILING_INTERVAL_SEC = 30;
+
+interface ArbiIntervalBucket {
+  index: number;
+  label: string;
+  shortLabel: string;
+  drones: number;
+  dpm: number;
+  durationSec: number;
+}
+
+export function isFiveMinuteIntervalRun(
+  run: Pick<ArbiRunRecord, "missionType" | "missionTypeRaw">,
+): boolean {
+  return run.missionType === "disruption" || run.missionTypeRaw === "MT_SURVIVAL";
+}
+
+/** Partitions drones into 5-minute windows for Disruption and Survival runs. */
+export function fiveMinuteIntervals(stats: ArbiRunStats): ArbiIntervalBucket[] {
+  const lastDrone = stats.droneTimestamps[stats.droneTimestamps.length - 1];
+  const start = stats.preciseStartSec ?? stats.droneTimestamps[0] ?? 0;
+  const end = Math.max(stats.lastActivitySec, lastDrone ?? start);
+  if (end <= start) return [];
+
+  const buckets: Array<{ winStart: number; winEnd: number; drones: number }> = [];
+  for (let t = start; t < end; t += FIVE_MIN_SEC) {
+    const winEnd = Math.min(t + FIVE_MIN_SEC, end);
+    if (buckets.length > 0 && winEnd - t < MIN_TRAILING_INTERVAL_SEC) {
+      buckets[buckets.length - 1].winEnd = winEnd;
+      break;
+    }
+    buckets.push({ winStart: t, winEnd, drones: 0 });
+  }
+
+  let bucketIdx = 0;
+  for (const ts of stats.droneTimestamps) {
+    if (ts < start) continue;
+    while (bucketIdx < buckets.length - 1 && ts >= buckets[bucketIdx].winEnd) {
+      bucketIdx++;
+    }
+    if (bucketIdx < buckets.length && ts <= buckets[bucketIdx].winEnd) {
+      buckets[bucketIdx].drones++;
+    }
+  }
+
+  return buckets.map((b, i) => {
+    const startMin = Math.round((b.winStart - start) / 60);
+    const endMin = Math.round((b.winEnd - start) / 60);
+    const durationSec = b.winEnd - b.winStart;
+    return {
+      index: i + 1,
+      label: `${startMin}-${endMin}m`,
+      shortLabel: `${endMin}m`,
+      drones: b.drones,
+      dpm: b.drones / (Math.max(durationSec, 10) / 60),
+      durationSec,
+    };
   });
 }
 

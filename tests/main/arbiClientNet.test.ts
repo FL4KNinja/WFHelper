@@ -53,11 +53,13 @@ describe("createClientNetTracker", () => {
     const res = tracker.finalize({ startSec: 100, rewardTimestamps: [200], pauseIntervals: [] });
     expect(res).not.toBeNull();
     expect(res?.drones).toBe(1);
-    expect(res?.totalEnemies).toBe(4);
+    expect(res?.totalEnemies).toBe(6);
     expect(res?.enemyComposition).toEqual([
       { name: "Gas Laser Cannon Biped", count: 2 },
       { name: "Corpus Elite Shield Drone", count: 1 },
       { name: "Gas Shield Drone", count: 1 },
+      { name: "Lotus Clone", count: 1 },
+      { name: "Shield Drone", count: 1 },
     ]);
   });
 

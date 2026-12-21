@@ -3,18 +3,18 @@
   import ThemedPanel from "../ThemedPanel.svelte";
   import type { ArbiRunStats } from "../../types/ipc.js";
   import {
+    ARBI_SATURATION_THRESHOLD,
     saturationAboveThresholdPct,
     bucketSuccessMixPct,
     thresholdHue,
   } from "../../lib/arbi/arbiChartData.js";
 
   export let stats: ArbiRunStats;
-
-  const THRESHOLD = 15;
+  export let threshold = ARBI_SATURATION_THRESHOLD;
 
   $: buckets = stats.saturationBuckets;
   $: hasData = buckets.some((b) => b.seconds > 0);
-  $: abovePct = saturationAboveThresholdPct(buckets, THRESHOLD);
+  $: abovePct = saturationAboveThresholdPct(buckets, threshold);
   $: isEstimated = stats.clientEstimated === true;
   $: startMin = stats.saturationStartMin ?? 0;
 </script>
@@ -60,7 +60,7 @@
 
     <div class="mt-4 rounded-[var(--radius-md)] border border-border bg-bg-raised px-3 py-2.5">
       <div class="text-xs text-text-secondary">
-        {$tr("arbi.saturation.threshold", { count: String(THRESHOLD) })}
+        {$tr("arbi.saturation.threshold", { count: String(threshold) })}
       </div>
       <div
         class="mt-0.5 text-2xl font-bold"

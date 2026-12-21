@@ -20,7 +20,19 @@
   import ArbiSpawnMap from "./ArbiSpawnMap.svelte";
   import type { ArbiRunRecord } from "../../types/ipc.js";
   import { deleteArbiRun, updateArbiNotes, updateArbiTags } from "../../stores/arbiRuns.js";
-  import { formatDuration, formatRunDate, missionKindLabel } from "../../lib/arbi/arbiChartData.js";
+  import {
+    ARBI_COPY_CARD_KEYS,
+    arbiCopyImageCards,
+    hideAnalyzerNames,
+    type ArbiCopyCardKey,
+  } from "../../lib/arbi/analyzerPrefs.js";
+  import {
+    formatDuration,
+    formatRunDate,
+    isFiveMinuteIntervalRun,
+    missionKindLabel,
+    saturationThresholdFor,
+  } from "../../lib/arbi/arbiChartData.js";
   import { ARBI_MISSION_TYPE_KEYS } from "../../lib/arbi/arbiLabels.js";
   import { hasCadenceData } from "../../lib/arbi/arbiCadence.js";
   import { isIncompleteRun } from "../../lib/arbi/arbiCompare.js";
@@ -45,10 +57,59 @@
   let captureEl: HTMLElement | null = null;
   let copyState: "idle" | "busy" | "done" = "idle";
   let saveBusy = false;
+  let copySettingsOpen = false;
+  let copySettingsWrap: HTMLElement | null = null;
   // The exported image gets a title header the on-screen view already shows above.
   let capturing = false;
 
+  const COPY_CARD_LABEL_KEYS: Record<ArbiCopyCardKey, MessageKey> = {
+    kpi: "arbi.copyCard.kpi",
+    vitus: "arbi.vitus.title",
+    saturation: "arbi.saturation.title",
+    dpm: "arbi.dpm.title",
+    rotations: "arbi.rotations.title",
+    timeline: "arbi.cadence.title",
+    cadence: "arbi.droneCadence.title",
+    clearMap: "arbi.clearMap.rotation.title",
+    composition: "arbi.composition.title",
+    spawnMap: "arbi.spawnMap.title",
+  };
+
+  function toggleCopyCard(key: ArbiCopyCardKey, checked: boolean): void {
+    arbiCopyImageCards.update((current) => ({ ...current, [key]: checked }));
+  }
+
+  function handleWindowClick(e: MouseEvent): void {
+    if (!copySettingsOpen || !copySettingsWrap) return;
+    if (e.target instanceof Node && !copySettingsWrap.contains(e.target)) {
+      copySettingsOpen = false;
+    }
+  }
+
+  function handleWindowKeydown(e: KeyboardEvent): void {
+    if (copySettingsOpen && e.key === "Escape") {
+      copySettingsOpen = false;
+    }
+  }
+
   $: stats = run.stats;
+  $: intervalMode = isFiveMinuteIntervalRun(run);
+  $: saturationThreshold = saturationThresholdFor(run);
+  $: visibleCards = $arbiCopyImageCards;
+  $: shown = {
+    kpi: !capturing || visibleCards.kpi,
+    vitus: !capturing || visibleCards.vitus,
+    saturation: !capturing || visibleCards.saturation,
+    dpm: !capturing || visibleCards.dpm,
+    rotations: !capturing || visibleCards.rotations,
+    timeline: !capturing || visibleCards.timeline,
+    cadence: !capturing || visibleCards.cadence,
+    clearMap: !capturing || visibleCards.clearMap,
+    composition: !capturing || visibleCards.composition,
+    spawnMap: !capturing || visibleCards.spawnMap,
+  };
+  $: showTopChartGrid = shown.vitus || shown.saturation || shown.dpm || shown.rotations;
+  $: showLowerChartGrid = shown.cadence || shown.clearMap;
 
   $: runIndex = orderedRuns.findIndex((entry) => entry.id === run.id);
   $: prevRun = runIndex > 0 ? orderedRuns[runIndex - 1] : null;
@@ -292,6 +353,8 @@
   }
 </script>
 
+<svelte:window on:click={handleWindowClick} on:keydown={handleWindowKeydown} />
+
 <div class="flex flex-col gap-4">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div class="flex items-center gap-3">
@@ -329,14 +392,80 @@
               >{$tr("arbi.client.badge")}</span
             >
           {/if}
-          {#if (run.players ?? []).length > 0}· {(run.players ?? []).join(", ")}{/if}
+          {#if !$hideAnalyzerNames && (run.players ?? []).length > 0}· {(run.players ?? []).join(
+              ", ",
+            )}{/if}
         </span>
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <ThemedButton onClick={copyImage} disabled={copyState === "busy"}>
-        {copyState === "done" ? $tr("common.copied") : $tr("arbi.copyImage")}
-      </ThemedButton>
+      <button
+        type="button"
+        data-analyzer-hide-names
+        aria-pressed={$hideAnalyzerNames}
+        class="cursor-pointer rounded border px-3 py-1.5 text-xs font-semibold transition-colors {$hideAnalyzerNames
+          ? 'border-accent bg-accent/10 text-accent'
+          : 'border-border bg-bg-raised text-text-secondary hover:border-border-strong hover:text-text-primary'}"
+        on:click={() => hideAnalyzerNames.update((v) => !v)}
+      >
+        {$hideAnalyzerNames ? $tr("arbi.showNames") : $tr("arbi.hideNames")}
+      </button>
+      <div class="relative inline-flex items-stretch gap-1" bind:this={copySettingsWrap}>
+        <ThemedButton onClick={copyImage} disabled={copyState === "busy"}>
+          {copyState === "done" ? $tr("common.copied") : $tr("arbi.copyImage")}
+        </ThemedButton>
+        <button
+          type="button"
+          data-arbi-copy-settings
+          aria-expanded={copySettingsOpen}
+          aria-label={$tr("arbi.copyImageSettings")}
+          title={$tr("arbi.copyImageSettings")}
+          class="flex cursor-pointer items-center justify-center rounded border px-2 transition-colors {copySettingsOpen
+            ? 'border-accent bg-accent/10 text-accent'
+            : 'border-border bg-bg-raised text-text-secondary hover:border-border-strong hover:text-text-primary'}"
+          on:click={() => (copySettingsOpen = !copySettingsOpen)}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            class="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="3" />
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+            />
+          </svg>
+        </button>
+        {#if copySettingsOpen}
+          <div
+            data-arbi-copy-settings-popover
+            class="absolute right-0 top-full z-50 mt-1.5 w-64 rounded-[var(--radius-md)] border border-border-strong bg-bg-surface p-3 shadow-[var(--ui-panel-shadow)]"
+          >
+            <div class="mb-2 text-xs font-semibold uppercase tracking-wide text-text-secondary">
+              {$tr("arbi.copyImageSettings")}
+            </div>
+            <div class="flex flex-col gap-1.5">
+              {#each ARBI_COPY_CARD_KEYS as key (key)}
+                <label
+                  class="flex cursor-pointer items-center gap-2 text-xs text-text-primary hover:text-accent"
+                >
+                  <input
+                    type="checkbox"
+                    checked={visibleCards[key]}
+                    on:change={(e) => toggleCopyCard(key, e.currentTarget.checked)}
+                  />
+                  <span>{$tr(COPY_CARD_LABEL_KEYS[key])}</span>
+                </label>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      </div>
       <ThemedButton onClick={saveImage} disabled={saveBusy}>{$tr("arbi.saveImage")}</ThemedButton>
       {#if run.logFile}
         <ThemedButton onClick={exportLog}>{$tr("arbi.exportLog")}</ThemedButton>
@@ -440,13 +569,16 @@
           {run.node} · {typeLabel}
         </span>
         <span class="text-xs text-text-muted">
-          {formatRunDate(run.startedAt, $dateFormat)}{(run.players ?? []).length > 0
+          {formatRunDate(run.startedAt, $dateFormat)}{!$hideAnalyzerNames &&
+          (run.players ?? []).length > 0
             ? ` · ${(run.players ?? []).join(", ")}`
             : ""}
         </span>
       </div>
     {/if}
-    <SummaryStrip items={kpiItems} variant="grid" />
+    {#if shown.kpi}
+      <SummaryStrip items={kpiItems} variant="grid" />
+    {/if}
 
     {#if sections.confidence || isIncompleteRun(run)}
       <p class="m-0 flex flex-wrap items-center gap-2 px-1 text-xs text-text-muted">
@@ -465,35 +597,55 @@
     {/if}
 
     {#if sections.charts && stats}
-      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <ArbiVitusPanel {run} />
-        <ArbiSaturationChart {stats} />
-        <ArbiDpmChart {stats} />
-        <ArbiRotationGrid {stats} />
-      </div>
-      {#if hasCadenceData(stats)}
+      {#if showTopChartGrid}
+        <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {#if shown.vitus}
+            <ArbiVitusPanel {run} />
+          {/if}
+          {#if shown.saturation}
+            <ArbiSaturationChart {stats} threshold={saturationThreshold} />
+          {/if}
+          {#if shown.dpm}
+            <ArbiDpmChart {stats} {intervalMode} />
+          {/if}
+          {#if shown.rotations}
+            <ArbiRotationGrid {stats} {intervalMode} />
+          {/if}
+        </div>
+      {/if}
+      {#if hasCadenceData(stats) && shown.timeline}
         <ArbiTimeline {stats} />
       {/if}
-      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <ArbiDroneCadenceChart {stats} />
-        <ArbiClearMap {stats} missionType={run.missionType} />
-      </div>
-      <ArbiEnemyComposition {stats} />
-      <ArbiSpawnMap {stats} {run} />
+      {#if showLowerChartGrid}
+        <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {#if shown.cadence}
+            <ArbiDroneCadenceChart {stats} />
+          {/if}
+          {#if shown.clearMap}
+            <ArbiClearMap {stats} missionType={run.missionType} {saturationThreshold} />
+          {/if}
+        </div>
+      {/if}
+      {#if shown.composition}
+        <ArbiEnemyComposition {stats} />
+      {/if}
+      {#if shown.spawnMap}
+        <ArbiSpawnMap {stats} {run} />
+      {/if}
     {:else if sections.clientNotice}
       <ThemedPanel className="p-5">
         <p class="m-0 text-sm text-text-muted" data-arbi-client-notice>
           {$tr("arbi.client.explain")}
         </p>
       </ThemedPanel>
-      {#if sections.vitusEntry}
+      {#if sections.vitusEntry && shown.vitus}
         <ArbiVitusPanel {run} />
       {/if}
     {:else}
       <ThemedPanel className="p-5">
         <p class="m-0 text-sm text-text-muted">{$tr("arbi.noStats")}</p>
       </ThemedPanel>
-      {#if sections.vitusEntry}
+      {#if sections.vitusEntry && shown.vitus}
         <ArbiVitusPanel {run} />
       {/if}
     {/if}

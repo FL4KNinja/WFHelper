@@ -14,6 +14,7 @@
   import type { PtRunRecord } from "../../types/ipc.js";
   import { deletePtRun, updatePtNotes, updatePtTags } from "../../stores/ptRuns.js";
   import { formatRunDate } from "../../lib/arbi/arbiChartData.js";
+  import { hideAnalyzerNames } from "../../lib/arbi/analyzerPrefs.js";
   import {
     formatPtTime,
     formatPtSeconds,
@@ -239,11 +240,22 @@
         <span class="text-xs text-text-muted">
           {formatRunDate(run.startedAt, $dateFormat)}
           {#if run.source === "imported"}· {$t("common.imported")}{/if}
-          {#if players.length > 0}· {players.join(", ")}{/if}
+          {#if !$hideAnalyzerNames && players.length > 0}· {players.join(", ")}{/if}
         </span>
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        data-analyzer-hide-names
+        aria-pressed={$hideAnalyzerNames}
+        class="cursor-pointer rounded border px-3 py-1.5 text-xs font-semibold transition-colors {$hideAnalyzerNames
+          ? 'border-accent bg-accent/10 text-accent'
+          : 'border-border bg-bg-raised text-text-secondary hover:border-border-strong hover:text-text-primary'}"
+        onclick={() => hideAnalyzerNames.update((v) => !v)}
+      >
+        {$hideAnalyzerNames ? $t("arbi.showNames") : $t("arbi.hideNames")}
+      </button>
       {#if run.logFile}
         <ThemedButton onClick={exportLog}>{$t("arbi.exportLog")}</ThemedButton>
         <ThemedButton onClick={showInFolder}>{$t("arbi.showInFolder")}</ThemedButton>
