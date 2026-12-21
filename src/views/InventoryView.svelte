@@ -561,6 +561,7 @@
         itemDb: $itemDb,
         inventoryLoaded,
         hideFounder: $hideFounderMasteryItems,
+        ...(filter === "everything" ? { enabledSources: enabledEverythingSources } : {}),
       });
   $: missingBaseItems =
     missingItems.length > 0
