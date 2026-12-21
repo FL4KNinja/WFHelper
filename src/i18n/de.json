@@ -2455,6 +2455,8 @@
   "analysis.topTraded.perDay": "{count}/Tag",
   "analysis.topTraded.value": "Geschätzter Wert",
   "analysis.topTraded.title": "Meistgehandelt auf warframe.market (letzte 7 Tage)",
+  "analysis.topTraded.searchPlaceholder": "Items suchen...",
+  "analysis.topTraded.noMatches": "Keine passenden Items.",
   "analysis.flowDetail": "{label}: +{in} / -{out}, netto {net}",
   "analysis.lastDays": "Letzte {count} Tage",
   "analysis.netByMonth": "Netto-Platinum pro Monat",

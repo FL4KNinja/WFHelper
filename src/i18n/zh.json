@@ -2454,6 +2454,8 @@
   "analysis.topTraded.perDay": "{count}/天",
   "analysis.topTraded.value": "估计价值",
   "analysis.topTraded.title": "warframe.market 热门物品（近 7 天）",
+  "analysis.topTraded.searchPlaceholder": "搜索物品...",
+  "analysis.topTraded.noMatches": "没有匹配的物品。",
   "analysis.flowDetail": "{label}：+{in} / -{out}，净额 {net}",
   "analysis.lastDays": "最近 {count} 天",
   "analysis.netByMonth": "每月净白金",
