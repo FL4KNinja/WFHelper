@@ -4,6 +4,7 @@ import { itemLabel } from "../itemLabel.js";
 
 const INVIGORATION_EPOCH_SEC = 1_391_990_400;
 const WEEK_SEC = 604_800;
+export const INVIGORATION_OVERRIDE_TARGET = 10;
 
 const INVIGORATION_UPGRADE_LABELS: Readonly<Record<string, string>> = {
   "/Lotus/Upgrades/Invigorations/Offensive/OffensiveInvigorationPowerStrength":
@@ -72,17 +73,24 @@ export function formatInvigorationUpgrade(path: string): string {
 export function extractInventoryInvigorationState(
   inventoryData: unknown,
   nowMs = Date.now(),
-): { suits: string[]; visitedThisWeek: boolean; hasData: boolean } {
+): {
+  suits: string[];
+  visitedThisWeek: boolean;
+  invigorationsApplied: number | null;
+  hasData: boolean;
+} {
   const foundry = (
     inventoryData as {
       InfestedFoundry?: {
         InvigorationIndex?: unknown;
         InvigorationSuitOfferings?: unknown;
+        InvigorationsApplied?: unknown;
+        InvigorationCount?: unknown;
       };
     } | null
   )?.InfestedFoundry;
   if (!foundry || typeof foundry !== "object") {
-    return { suits: [], visitedThisWeek: false, hasData: false };
+    return { suits: [], visitedThisWeek: false, invigorationsApplied: null, hasData: false };
   }
   const suits = Array.isArray(foundry.InvigorationSuitOfferings)
     ? foundry.InvigorationSuitOfferings.filter(
@@ -95,7 +103,17 @@ export function extractInventoryInvigorationState(
     typeof rawIndex === "number" &&
     Number.isFinite(rawIndex) &&
     Math.trunc(rawIndex) === currentInvigorationWeekIndex(nowMs);
-  return { suits, visitedThisWeek, hasData: suits.length > 0 || typeof rawIndex === "number" };
+  const rawApplied = foundry.InvigorationsApplied ?? foundry.InvigorationCount;
+  const invigorationsApplied =
+    typeof rawApplied === "number" && Number.isFinite(rawApplied) && rawApplied >= 0
+      ? Math.min(INVIGORATION_OVERRIDE_TARGET, Math.max(0, Math.trunc(rawApplied)))
+      : null;
+  return {
+    suits,
+    visitedThisWeek,
+    invigorationsApplied,
+    hasData: suits.length > 0 || typeof rawIndex === "number" || invigorationsApplied !== null,
+  };
 }
 
 function isBaseWarframeEntry(uniqueName: string, entry: ItemDbLookup[string]): boolean {

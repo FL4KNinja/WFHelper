@@ -7,6 +7,7 @@
     buildBaseWarframeOptions,
     extractInventoryInvigorationState,
     formatInvigorationUpgrade,
+    INVIGORATION_OVERRIDE_TARGET,
     mergeCurrentWeekOfferings,
     resolveWarframeForBaseSuit,
   } from "../../lib/world/invigorations.js";
@@ -19,6 +20,43 @@
 
   const ENABLED_KEY = "wf_invigorations_enabled_v1";
   const USERNAME_KEY = "wf_invigorations_username_v1";
+  const OVERRIDE_PROGRESS_KEY = "wf_invigorations_progress_v1";
+  const OVERRIDE_SELECTION_KEY = "wf_invigorations_override_v1";
+
+  interface OverrideSelection {
+    rowKey: string;
+    index: number;
+    baseSuit: string;
+  }
+
+  function loadOverrideProgress(): number {
+    const raw = readStorage(OVERRIDE_PROGRESS_KEY);
+    const parsed = raw === null ? Number.NaN : Number.parseInt(raw, 10);
+    if (!Number.isFinite(parsed)) return 0;
+    return Math.min(INVIGORATION_OVERRIDE_TARGET, Math.max(0, parsed));
+  }
+
+  function loadOverrideSelection(): OverrideSelection | null {
+    const raw = readStorage(OVERRIDE_SELECTION_KEY);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as Partial<OverrideSelection> | null;
+      if (
+        parsed &&
+        typeof parsed.rowKey === "string" &&
+        typeof parsed.index === "number" &&
+        Number.isInteger(parsed.index) &&
+        parsed.index >= 0 &&
+        typeof parsed.baseSuit === "string" &&
+        parsed.baseSuit.startsWith("/Lotus/")
+      ) {
+        return { rowKey: parsed.rowKey, index: parsed.index, baseSuit: parsed.baseSuit };
+      }
+    } catch {
+      /* ignore corrupt storage */
+    }
+    return null;
+  }
 
   const enabled = persistedBoolean(ENABLED_KEY, false);
 
@@ -28,6 +66,13 @@
   let suitSlots = $state<[string, string, string]>(["", "", ""]);
   let initializedFromInventory = $state(false);
   let autoFilledFromInventory = $state(false);
+  let userEditedSuits = $state(false);
+  let lastSyncedApplied = $state<number | null>(null);
+  let lastSyncedSuitsKey = $state("");
+  let overrideProgress = $state(loadOverrideProgress());
+  let overrideSelection = $state<OverrideSelection | null>(loadOverrideSelection());
+  const overrideReady = $derived(overrideProgress >= INVIGORATION_OVERRIDE_TARGET);
+  const overridePips = Array.from({ length: INVIGORATION_OVERRIDE_TARGET }, (_, i) => i + 1);
 
   let loading = $state(false);
   let errorKey = $state<"http" | "failed" | "username" | null>(null);
@@ -54,8 +99,54 @@
       visitedThisWeek = invState.visitedThisWeek;
       suitSlots = [invState.suits[0] ?? "", invState.suits[1] ?? "", invState.suits[2] ?? ""];
       autoFilledFromInventory = invState.suits.length > 0;
+      lastSyncedSuitsKey = invState.suits.join(",");
     }
   });
+
+  // Keep override progress live-synced whenever inventory refreshes with a new count.
+  $effect(() => {
+    if (
+      invState.invigorationsApplied !== null &&
+      invState.invigorationsApplied !== lastSyncedApplied
+    ) {
+      lastSyncedApplied = invState.invigorationsApplied;
+      setOverrideProgress(invState.invigorationsApplied);
+    }
+  });
+
+  // Keep suit offerings and visited flag live-synced on inventory refresh unless manually edited.
+  $effect(() => {
+    const key = invState.suits.join(",");
+    if (
+      initializedFromInventory &&
+      !userEditedSuits &&
+      invState.suits.length > 0 &&
+      key !== lastSyncedSuitsKey
+    ) {
+      lastSyncedSuitsKey = key;
+      visitedThisWeek = invState.visitedThisWeek;
+      suitSlots = [invState.suits[0] ?? "", invState.suits[1] ?? "", invState.suits[2] ?? ""];
+      autoFilledFromInventory = true;
+    }
+  });
+
+  function setOverrideProgress(value: number): void {
+    const next = Math.min(INVIGORATION_OVERRIDE_TARGET, Math.max(0, Math.trunc(value)));
+    overrideProgress = next;
+    writeStorage(OVERRIDE_PROGRESS_KEY, String(next));
+    if (next < INVIGORATION_OVERRIDE_TARGET && overrideSelection !== null) {
+      setOverrideSelection(null);
+    }
+  }
+
+  function clickOverridePip(pip: number): void {
+    setOverrideProgress(overrideProgress === pip ? pip - 1 : pip);
+  }
+
+  function setOverrideSelection(next: OverrideSelection | null): void {
+    overrideSelection = next;
+    writeStorage(OVERRIDE_SELECTION_KEY, next ? JSON.stringify(next) : "");
+  }
 
   function enableFeature(): void {
     enabled.set(true);
@@ -77,6 +168,7 @@
 
   function updateSuit(index: 0 | 1 | 2, value: string): void {
     autoFilledFromInventory = false;
+    userEditedSuits = true;
     const next: [string, string, string] = [...suitSlots];
     next[index] = value;
     suitSlots = next;
@@ -242,39 +334,91 @@
 
       <div class="grid grid-cols-3 gap-2.5 max-[860px]:grid-cols-1">
         {#each items as offering, idx (`${rowKey}-${idx}-${offering.suit}`)}
-          {@const frame = resolveWarframeForBaseSuit(offering.suit, $itemDb)}
+          {@const isOverridden =
+            overrideReady &&
+            overrideSelection?.rowKey === rowKey &&
+            overrideSelection.index === idx}
+          {@const originalFrame = resolveWarframeForBaseSuit(offering.suit, $itemDb)}
+          {@const frame = isOverridden
+            ? resolveWarframeForBaseSuit(overrideSelection!.baseSuit, $itemDb)
+            : originalFrame}
           {@const offensiveText = formatInvigorationUpgrade(offering.offensiveUpgrade)}
           {@const utilityText = formatInvigorationUpgrade(offering.defensiveUpgrade)}
-          <ThemedPanel className="flex items-center gap-2.5 p-2.5">
-            <div
-              class="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border-subtle bg-bg-raised/60 p-1"
-              data-invigoration-card
-            >
-              <ItemImage src={frame.imageUrl} alt={frame.name} cls="h-full w-full object-contain" />
+          <ThemedPanel
+            className="flex flex-col gap-2 p-2.5 {isOverridden ? 'border-accent/50' : ''}"
+          >
+            <div class="flex items-center gap-2.5">
+              <div
+                class="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border-subtle bg-bg-raised/60 p-1"
+                data-invigoration-card
+              >
+                <ItemImage
+                  src={frame.imageUrl}
+                  alt={frame.name}
+                  cls="h-full w-full object-contain"
+                />
+              </div>
+
+              <div class="flex min-w-0 flex-1 flex-col gap-1">
+                <div class="flex items-center justify-between gap-1.5">
+                  <div
+                    class="truncate font-display text-sm font-semibold text-text-primary"
+                    title={frame.name}
+                  >
+                    {frame.name}
+                  </div>
+                  {#if isOverridden}
+                    <button
+                      type="button"
+                      class="shrink-0 cursor-pointer rounded border border-border px-1 text-[0.65rem] leading-tight text-text-muted hover:border-danger/50 hover:text-danger"
+                      title={$tr("world.invigorations.overrideClear")}
+                      aria-label={$tr("world.invigorations.overrideClear")}
+                      onclick={() => setOverrideSelection(null)}
+                    >
+                      ×
+                    </button>
+                  {/if}
+                </div>
+
+                {#if isOverridden}
+                  <div class="truncate text-[0.65rem] text-accent" data-invigoration-overridden>
+                    {$tr("world.invigorations.overrideBadge", { name: originalFrame.name })}
+                  </div>
+                {/if}
+
+                <div
+                  class="truncate rounded border border-danger/35 bg-danger/10 px-2 py-0.5 text-xs font-medium text-danger"
+                  title={`${$tr("world.invigorations.offensive")}: ${offensiveText}`}
+                >
+                  {offensiveText}
+                </div>
+
+                <div
+                  class="truncate rounded border border-info/35 bg-info/10 px-2 py-0.5 text-xs font-medium text-info"
+                  title={`${$tr("world.invigorations.utility")}: ${utilityText}`}
+                >
+                  {utilityText}
+                </div>
+              </div>
             </div>
 
-            <div class="flex min-w-0 flex-1 flex-col gap-1">
-              <div
-                class="truncate font-display text-sm font-semibold text-text-primary"
-                title={frame.name}
+            {#if overrideReady}
+              <select
+                class="h-7 w-full min-w-0 cursor-pointer rounded border border-border bg-bg-surface px-2 text-xs text-text-primary outline-none focus:border-accent-dim"
+                data-invigoration-override-select="{rowKey}-{idx}"
+                aria-label={$tr("world.invigorations.overrideSelectPlaceholder")}
+                value={isOverridden ? overrideSelection!.baseSuit : ""}
+                onchange={(e) => {
+                  const chosen = (e.currentTarget as HTMLSelectElement).value;
+                  setOverrideSelection(chosen ? { rowKey, index: idx, baseSuit: chosen } : null);
+                }}
               >
-                {frame.name}
-              </div>
-
-              <div
-                class="truncate rounded border border-danger/35 bg-danger/10 px-2 py-0.5 text-xs font-medium text-danger"
-                title={`${$tr("world.invigorations.offensive")}: ${offensiveText}`}
-              >
-                {offensiveText}
-              </div>
-
-              <div
-                class="truncate rounded border border-info/35 bg-info/10 px-2 py-0.5 text-xs font-medium text-info"
-                title={`${$tr("world.invigorations.utility")}: ${utilityText}`}
-              >
-                {utilityText}
-              </div>
-            </div>
+                <option value="">{$tr("world.invigorations.overrideSelectPlaceholder")}</option>
+                {#each warframeOptions as option (option.baseSuit)}
+                  <option value={option.baseSuit}>{option.name}</option>
+                {/each}
+              </select>
+            {/if}
           </ThemedPanel>
         {/each}
       </div>
@@ -329,35 +473,106 @@
           </span>
         </div>
 
-        <div class="flex flex-col gap-1">
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
+        {#if !autoFilledFromInventory}
+          <div class="flex flex-col gap-1">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wide text-text-muted">
+                {visitedThisWeek
+                  ? $tr("world.invigorations.currentOfferingsInput")
+                  : $tr("world.invigorations.previousOfferingsInput")}
+              </span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 max-[720px]:grid-cols-1">
+              {#each [0, 1, 2] as idx (idx)}
+                {@const slotIndex = idx as 0 | 1 | 2}
+                <select
+                  class="h-8 w-full min-w-0 cursor-pointer rounded-[var(--radius-md)] border border-[color:var(--ui-control-border)] bg-bg-surface px-2.5 text-sm text-text-primary outline-none focus:border-accent-dim"
+                  aria-label={$tr("world.invigorations.slotAria", { index: idx + 1 })}
+                  value={suitSlots[slotIndex]}
+                  onchange={(e) =>
+                    updateSuit(slotIndex, (e.currentTarget as HTMLSelectElement).value)}
+                >
+                  <option value="">---</option>
+                  {#each warframeOptions as option (option.baseSuit)}
+                    <option value={option.baseSuit}>{option.name}</option>
+                  {/each}
+                </select>
+              {/each}
+            </div>
+          </div>
+        {:else}
+          <div class="text-xs text-success" data-invigorations-autofilled>
+            {$tr("world.invigorations.autoFilled")}
+          </div>
+        {/if}
+
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-bg-raised/40 px-3 py-2"
+          data-invigorations-override-bar
+        >
+          <div class="flex flex-wrap items-center gap-2">
             <span class="text-xs font-semibold uppercase tracking-wide text-text-muted">
-              {visitedThisWeek
-                ? $tr("world.invigorations.currentOfferingsInput")
-                : $tr("world.invigorations.previousOfferingsInput")}
+              {$tr("world.invigorations.overrideTitle")}
             </span>
-            {#if autoFilledFromInventory}
-              <span class="text-xs text-success">
-                {$tr("world.invigorations.autoFilled")}
+            <span class="font-mono text-xs font-semibold text-text-primary">
+              {overrideProgress} / {INVIGORATION_OVERRIDE_TARGET}
+            </span>
+            {#if overrideReady}
+              <span
+                class="rounded border border-success/40 bg-success/10 px-1.5 py-0.5 text-[0.65rem] font-semibold text-success"
+                data-invigorations-override-ready
+              >
+                {$tr("world.invigorations.overrideReady")}
+              </span>
+            {:else}
+              <span class="text-xs text-text-muted">
+                {$tr("world.invigorations.overrideRemaining", {
+                  count: String(INVIGORATION_OVERRIDE_TARGET - overrideProgress),
+                })}
               </span>
             {/if}
           </div>
-          <div class="grid grid-cols-3 gap-2 max-[720px]:grid-cols-1">
-            {#each [0, 1, 2] as idx (idx)}
-              {@const slotIndex = idx as 0 | 1 | 2}
-              <select
-                class="h-8 w-full min-w-0 cursor-pointer rounded-[var(--radius-md)] border border-[color:var(--ui-control-border)] bg-bg-surface px-2.5 text-sm text-text-primary outline-none focus:border-accent-dim"
-                aria-label={$tr("world.invigorations.slotAria", { index: idx + 1 })}
-                value={suitSlots[slotIndex]}
-                onchange={(e) =>
-                  updateSuit(slotIndex, (e.currentTarget as HTMLSelectElement).value)}
-              >
-                <option value="">---</option>
-                {#each warframeOptions as option (option.baseSuit)}
-                  <option value={option.baseSuit}>{option.name}</option>
-                {/each}
-              </select>
-            {/each}
+
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              class="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-border bg-bg-surface text-xs text-text-secondary hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={overrideProgress <= 0}
+              aria-label="-1"
+              onclick={() => setOverrideProgress(overrideProgress - 1)}
+            >
+              −
+            </button>
+            <div
+              class="flex items-center gap-1"
+              role="group"
+              aria-label={$tr("world.invigorations.overrideTitle")}
+            >
+              {#each overridePips as pip (pip)}
+                <button
+                  type="button"
+                  data-invigorations-pip={pip}
+                  aria-label={`${pip} / ${INVIGORATION_OVERRIDE_TARGET}`}
+                  aria-pressed={pip <= overrideProgress}
+                  class="h-3.5 w-3.5 cursor-pointer rounded-full border transition-colors {pip <=
+                  overrideProgress
+                    ? overrideReady
+                      ? 'border-success bg-success'
+                      : 'border-accent bg-accent'
+                    : 'border-border bg-bg-surface hover:border-accent/60'}"
+                  onclick={() => clickOverridePip(pip)}
+                ></button>
+              {/each}
+            </div>
+            <button
+              type="button"
+              class="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-border bg-bg-surface text-xs text-text-secondary hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={overrideProgress >= INVIGORATION_OVERRIDE_TARGET}
+              aria-label="+1"
+              onclick={() => setOverrideProgress(overrideProgress + 1)}
+            >
+              +
+            </button>
           </div>
         </div>
       </div>

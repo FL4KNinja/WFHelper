@@ -94,6 +94,7 @@ describe("invigorations helpers", () => {
         {
           InfestedFoundry: {
             InvigorationIndex: 600,
+            InvigorationsApplied: 7,
             InvigorationSuitOfferings: [
               "/Lotus/Powersuits/Werewolf/WerewolfBaseSuit",
               "invalid",
@@ -109,11 +110,29 @@ describe("invigorations helpers", () => {
         "/Lotus/Powersuits/AntiMatter/NovaBaseSuit",
       ],
       visitedThisWeek: true,
+      invigorationsApplied: 7,
+      hasData: true,
+    });
+    expect(
+      extractInventoryInvigorationState({ InfestedFoundry: { InvigorationsApplied: 12 } }, now),
+    ).toEqual({
+      suits: [],
+      visitedThisWeek: false,
+      invigorationsApplied: 10,
+      hasData: true,
+    });
+    expect(
+      extractInventoryInvigorationState({ InfestedFoundry: { InvigorationsApplied: 0 } }, now),
+    ).toEqual({
+      suits: [],
+      visitedThisWeek: false,
+      invigorationsApplied: 0,
       hasData: true,
     });
     expect(extractInventoryInvigorationState(null, now)).toEqual({
       suits: [],
       visitedThisWeek: false,
+      invigorationsApplied: null,
       hasData: false,
     });
   });
