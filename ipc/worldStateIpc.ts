@@ -20,9 +20,16 @@ import {
   formatBountyAlertBody,
 } from "../config/shared/bountyAlerts";
 import {
+  isAcrithisStockReported,
+  parseAcrithisOfferingsWikitext,
+  type AcrithisStockDoc,
+  type AcrithisStockResult,
+} from "../config/shared/acrithisStock";
+import {
   DB_GET_WORLD_STATE,
   NOTIFICATION_SOUND_PLAY,
   NOTIFICATION_TEST,
+  WORLD_GET_ACRITHIS_STOCK,
   WORLD_STATE_FETCH_ERROR,
 } from "../config/shared/ipcChannels";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
@@ -39,10 +46,21 @@ let notificationCtor = electronModule.Notification;
 let desktopNotificationSender: ((title: string, body: string) => void) | null = null;
 
 const WORLD_STATE_TTL_MS = 90_000;
+const ACRITHIS_RAW_URL = "https://wiki.warframe.com/w/Acrithis/Current_Offerings?action=raw";
+const ACRITHIS_API_URL =
+  "https://wiki.warframe.com/api.php?action=query&titles=Acrithis/Current_Offerings&prop=revisions&rvprop=content&format=json";
+// A spoofed browser user agent triggers Cloudflare's JS challenge on wiki.warframe.com.
+const ACRITHIS_USER_AGENT = "WFHelper/1.0 (+https://wfhelper.com)";
+const ACRITHIS_FETCH_TIMEOUT_MS = 10_000;
+const ACRITHIS_CACHE_TTL_MS = 15 * 60 * 1000;
+const ACRITHIS_STALE_CACHE_TTL_MS = 5 * 60 * 1000;
 
 let _worldStateCache: unknown = null;
 let _worldStateCacheTime = 0;
 let _worldStateFetch: Promise<unknown> | null = null;
+let _acrithisCache: AcrithisStockDoc | null = null;
+let _acrithisCacheTime = 0;
+let _acrithisFetch: Promise<AcrithisStockResult> | null = null;
 let _registered = false;
 let _startupSeedTimer: ReturnType<typeof setTimeout> | null = null;
 let _preCycleInterval: ReturnType<typeof setInterval> | null = null;
@@ -946,12 +964,77 @@ function clearRegisteredTimers(): void {
   }
 }
 
+async function fetchTextWithTimeout(url: string): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ACRITHIS_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      headers: { "User-Agent": ACRITHIS_USER_AGENT },
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    return await response.text();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchAcrithisStockFromWiki(): Promise<AcrithisStockResult> {
+  if (_acrithisFetch) return _acrithisFetch;
+
+  const task = (async (): Promise<AcrithisStockResult> => {
+    const now = Date.now();
+    const rawText = await fetchTextWithTimeout(ACRITHIS_RAW_URL);
+    let doc = rawText ? parseAcrithisOfferingsWikitext(rawText, now) : null;
+
+    if (!doc) {
+      const apiText = await fetchTextWithTimeout(ACRITHIS_API_URL);
+      if (apiText) {
+        try {
+          const parsed = JSON.parse(apiText) as {
+            query?: { pages?: Record<string, { revisions?: Array<{ "*"?: string }> }> };
+          };
+          const pages = parsed.query?.pages;
+          const firstPage = pages ? Object.values(pages)[0] : undefined;
+          const wikitext = firstPage?.revisions?.[0]?.["*"];
+          if (typeof wikitext === "string") {
+            doc = parseAcrithisOfferingsWikitext(wikitext, now);
+          }
+        } catch {
+          doc = null;
+        }
+      }
+    }
+
+    if (doc) {
+      _acrithisCache = doc;
+      _acrithisCacheTime = Date.now();
+      return { ok: true, doc };
+    }
+
+    if (_acrithisCache) {
+      return { ok: true, doc: _acrithisCache };
+    }
+    return { ok: false, error: "fetch_failed" };
+  })();
+
+  _acrithisFetch = task.finally(() => {
+    _acrithisFetch = null;
+  });
+  return _acrithisFetch;
+}
+
 function resetForTest(): void {
   clearRegisteredTimers();
   _registered = false;
   _worldStateCache = null;
   _worldStateCacheTime = 0;
   _worldStateFetch = null;
+  _acrithisCache = null;
+  _acrithisCacheTime = 0;
+  _acrithisFetch = null;
   _worldNotificationSnapshot = null;
   _bountyAlertMemory = createBountyAlertMemory();
   _cyclePreNotified.clear();
@@ -979,7 +1062,12 @@ type QuitEmitter = { on?: (event: string, listener: () => void) => void };
 
 function register(
   options: {
-    ipcMain?: { handle?: (channel: string, handler: (event: unknown) => Promise<unknown>) => void };
+    ipcMain?: {
+      handle?: (
+        channel: string,
+        handler: (event: unknown, ...args: unknown[]) => Promise<unknown>,
+      ) => void;
+    };
     Notification?: unknown;
     app?: QuitEmitter;
   } = {},
@@ -1026,6 +1114,24 @@ function register(
       return withWorldLabels(_worldStateCache);
     }
   });
+
+  ipc.handle(
+    WORLD_GET_ACRITHIS_STOCK,
+    async (event: unknown, force?: unknown): Promise<AcrithisStockResult> => {
+      assertAuthorizedSender(assertMainRendererSender, event as never, WORLD_GET_ACRITHIS_STOCK);
+      const shouldForce = force === true;
+      const now = Date.now();
+      if (!shouldForce && _acrithisCache) {
+        const ttl = isAcrithisStockReported(_acrithisCache, now)
+          ? ACRITHIS_CACHE_TTL_MS
+          : ACRITHIS_STALE_CACHE_TTL_MS;
+        if (now - _acrithisCacheTime < ttl) {
+          return { ok: true, doc: _acrithisCache };
+        }
+      }
+      return fetchAcrithisStockFromWiki();
+    },
+  );
   _registered = true;
 
   const quitEmitter = options.app ?? (electronModule.app as QuitEmitter | undefined);

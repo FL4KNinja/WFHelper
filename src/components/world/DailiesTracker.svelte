@@ -31,6 +31,12 @@
     resolveVendorItems,
     type CircuitChoice,
   } from "../../lib/world.js";
+  import {
+    isAcrithisStockReported,
+    type AcrithisStockDoc,
+  } from "../../../config/shared/acrithisStock.js";
+  import { loadAcrithisStock } from "../../lib/world/acrithisStock.js";
+  import AcrithisStock from "./AcrithisStock.svelte";
   import IconButtonCard from "./IconButtonCard.svelte";
   import SyndicateStandingToday from "./SyndicateStandingToday.svelte";
   import VendorRotations from "./VendorRotations.svelte";
@@ -112,6 +118,8 @@
     circuit?: CircuitChoice[] | undefined;
     /** Adversary vendor stock, rendered by the shared VendorRotations component. */
     vendor?: "coda" | "tenet" | undefined;
+    /** Weekly Acrithis stock, rendered by the shared AcrithisStock component. */
+    acrithis?: boolean | undefined;
     /** 1999 calendar days, shown as day blocks when expanded. */
     calendar?: CalendarDay[] | undefined;
     badge?: string | undefined;
@@ -186,10 +194,20 @@
     return kind === "coda" ? codaBatch(nowMs).weapons : TENET_MELEE_STOCK;
   }
 
+  let acrithisDoc = $state<AcrithisStockDoc | null>(null);
+  let acrithisLoaded = $state(false);
+
   // Search reads these names, so the list loads here, not only when the standing
   // strip is expanded; a collapsed Daily section would otherwise match nothing.
   onMount(() => {
     void ensureSyndicateWiki();
+    void loadAcrithisStock()
+      .then((loaded) => {
+        acrithisDoc = loaded;
+      })
+      .finally(() => {
+        acrithisLoaded = true;
+      });
   });
 
   // One derivation feeds both the strip under the standing task and its search.
@@ -238,14 +256,23 @@
           : task.id === "varzia" || task.id === "darvo"
             ? vendorStock[task.id]
             : [];
+      const acrithis = task.id === "acrithis";
+      const acrithisReported = acrithis && isAcrithisStockReported(acrithisDoc, nowMs);
       return {
         ...row,
         custom: Boolean(task.label),
         retimeable: task.period === "daily" || task.period === "weekly",
-        detail: live.detail ?? (autoDetail ? t(autoDetail.key, autoDetail.params) : undefined),
+        detail:
+          live.detail ??
+          (acrithis && acrithisLoaded && !acrithisReported
+            ? t("world.acrithisNotReported")
+            : autoDetail
+              ? t(autoDetail.key, autoDetail.params)
+              : undefined),
         lines: live.lines?.length ? live.lines : undefined,
         circuit: circuit.length > 0 ? circuit : undefined,
         vendor: VENDOR_ROWS[task.id],
+        acrithis: acrithis ? true : undefined,
         calendar: live.calendar?.length ? live.calendar : undefined,
         expiry: live.expiry,
         standing:
@@ -360,6 +387,14 @@
     }
     if (row.standing?.some((name) => name.toLowerCase().includes(needle))) return true;
     if (row.vendor && vendorWeaponNames(row.vendor).some((n) => n.toLowerCase().includes(needle))) {
+      return true;
+    }
+    if (
+      row.acrithis &&
+      acrithisDoc &&
+      isAcrithisStockReported(acrithisDoc, nowMs) &&
+      acrithisDoc.items.some((item) => item.toLowerCase().includes(needle))
+    ) {
       return true;
     }
     return Boolean(
@@ -559,7 +594,7 @@
                   >
                 {/if}
 
-                {#if row.lines || row.circuit || row.calendar || row.vendor}
+                {#if row.lines || row.circuit || row.calendar || row.vendor || row.acrithis}
                   <button
                     class="dailies-icon"
                     title={expanded[row.id] ? $tr("dailies.collapse") : $tr("dailies.expand")}
@@ -651,6 +686,11 @@
                   <!-- Wrapper so the row separator below stays a scoped selector. -->
                   <div class="dailies-vendorwrap">
                     <VendorRotations vendors={[row.vendor]} />
+                  </div>
+                {/if}
+                {#if row.acrithis}
+                  <div class="dailies-vendorwrap">
+                    <AcrithisStock variant="row" />
                   </div>
                 {/if}
                 {#if row.circuit}

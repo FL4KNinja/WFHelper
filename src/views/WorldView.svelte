@@ -11,6 +11,7 @@
     "world.fissures",
     "world.fissureAlerts",
     "world.invasions",
+    "world.acrithis",
     "world.darvo",
     "world.vendors",
     "world.nightwaveShop",
@@ -60,6 +61,7 @@
       defaultSpan: 1,
       canPopout: true,
     },
+    { id: "world.acrithis", view: "world", labelKey: "world.acrithisStock", defaultSpan: 1 },
     { id: "world.darvo", view: "world", labelKey: "world.darvosDeal", defaultSpan: 1 },
     { id: "world.vendors", view: "world", labelKey: "world.vendorRotations", defaultSpan: 1 },
     { id: "world.nightwaveShop", view: "world", labelKey: "world.nightwaveShop", defaultSpan: 1 },
@@ -167,6 +169,7 @@
   import CustomTimers from "../components/world/CustomTimers.svelte";
   import WorldWeekOverview from "../components/world/WorldWeekOverview.svelte";
   import NightwaveShop from "../components/world/NightwaveShop.svelte";
+  import AcrithisStock from "../components/world/AcrithisStock.svelte";
   import VendorRotations from "../components/world/VendorRotations.svelte";
   import { locale, tr, type Translator } from "../lib/i18n.js";
   import InvasionItem from "../components/world/InvasionItem.svelte";
@@ -401,6 +404,7 @@
     "world.fissures",
     "world.fissureAlerts",
     ...(invasions.length > 0 ? ["world.invasions"] : []),
+    "world.acrithis",
     ...(darvoDeals.length > 0 ? ["world.darvo"] : []),
     "world.vendors",
     ...(baroPresent ? ["world.baro"] : []),
@@ -731,6 +735,16 @@
             </CollapsibleSection>
           </div>
         {/if}
+      {:else if sectionId === "world.acrithis"}
+        <div class="world-section">
+          <CollapsibleSection
+            title={$tr("world.acrithisStock")}
+            collapsed={collapsed.acrithis}
+            onToggle={() => toggleSection("acrithis")}
+          >
+            <AcrithisStock variant="section" />
+          </CollapsibleSection>
+        </div>
       {:else if sectionId === "world.darvo"}
         {#if darvoDeals.length > 0}
           <div class="world-section">

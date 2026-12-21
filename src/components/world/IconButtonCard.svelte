@@ -21,6 +21,8 @@
   /** Steel Path Circuit only: the Genesis adapter's install and spare state. */
   export let incarnon: Pick<IncarnonWeapon, "unlocked" | "adapterCount" | "evolution"> | null =
     null;
+  /** Wrap long labels onto multiple lines instead of truncating with an ellipsis. */
+  export let wrapLabel = false;
 
   $: sizeCls = size === 100 ? "h-[100px] w-[100px]" : "h-20 w-20";
   $: labelMaxW = size === 100 ? "max-w-[100px]" : "max-w-20";
@@ -96,8 +98,9 @@
     {/if}
   </div>
   <span
-    class="overflow-hidden text-ellipsis whitespace-nowrap text-center text-text-secondary
-           {labelSize} {labelMaxW}">{name}</span
+    class="text-center text-text-secondary {wrapLabel
+      ? 'whitespace-normal break-words leading-tight'
+      : 'overflow-hidden text-ellipsis whitespace-nowrap'} {labelSize} {labelMaxW}">{name}</span
   >
 </button>
 

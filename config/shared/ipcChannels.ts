@@ -267,3 +267,4 @@ export const MISSION_REWARDS_GET = "mission-rewards:get";
 export const MISSION_REWARDS_PAGE = "mission-rewards:page";
 export const MISSION_REWARDS_UPDATED = "mission-rewards-updated";
 export const BOUNTY_ALERTS_UPDATED = "bounty-alerts-updated";
+export const WORLD_GET_ACRITHIS_STOCK = "world:get-acrithis-stock";

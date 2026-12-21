@@ -1,4 +1,5 @@
 import type { MasteryData, RawInventoryData, ItemDbEntry } from "./inventory.js";
+import type { AcrithisStockResult } from "../../config/shared/acrithisStock.js";
 import type { MarketStatPoint, MarketStatsMergeMode } from "../../config/shared/marketStats.js";
 import type {
   WfmContractsQuery,
@@ -291,6 +292,10 @@ export interface IpcInvokeMap {
   getWorldState: {
     args: [];
     return: WorldState | null;
+  };
+  getAcrithisStock: {
+    args: [force?: boolean];
+    return: AcrithisStockResult;
   };
   getRelicDatabase: {
     args: [];
