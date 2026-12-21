@@ -109,6 +109,24 @@ describe("dpmSeries", () => {
     expect(r1).toBeCloseTo(6 / (110 / 60), 5);
     expect(r2).toBe(0);
   });
+
+  it("subtracts pauseIntervals from each rotation window (clamped to 10s min)", () => {
+    const stats = makeStats({
+      preciseStartSec: 0,
+      droneTimestamps: [10, 20, 30, 80, 90, 100],
+      rewardTimestamps: [60, 120],
+      lastActivitySec: 120,
+      pauseIntervals: [
+        { start: 0, end: 15 },
+        { start: 60, end: 80 },
+      ],
+    });
+    // rotation 1: 3 drones in (60 - 15) = 45s -> 4 DPM
+    // rotation 2: 3 drones in (60 - 20) = 40s -> 4.5 DPM
+    const [r1, r2] = dpmSeries(stats);
+    expect(r1).toBeCloseTo(4, 5);
+    expect(r2).toBeCloseTo(4.5, 5);
+  });
 });
 
 describe("formatClock", () => {

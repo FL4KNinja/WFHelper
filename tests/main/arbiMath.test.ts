@@ -9,16 +9,27 @@ import {
 
 describe("computeVitusModel", () => {
   it("matches hand-computed values for a typical run", () => {
-    // rounds=10, 3 waves/rot, 100 drones:
-    // meanVal=2.36, rotMean=13, rotVar=8.1, meanDrops=15, varDrops=12.75, varVal=0.5904
+    // rounds=10 (4 early @ 7%, 6 late @ 10%), 3 waves/rot, 100 blessed drones:
+    // meanVal=2.36, varVal=0.5904
+    // rotMean=10 + 3*(4*0.07 + 6*0.1)=12.64
+    // rotVar=9*(4*0.07*0.93 + 6*0.1*0.9)=7.2036
+    // meanDrops=15, varDrops=12.75
     const m = computeVitusModel(10, 3, 100);
-    expect(m.mean).toBeCloseTo(48.4, 6);
-    expect(m.std).toBeCloseTo(Math.sqrt(8.1 + 15 * 0.5904 + 2.36 * 2.36 * 12.75), 6);
+    expect(m.mean).toBeCloseTo(12.64 + 15 * 2.36, 6);
+    expect(m.std).toBeCloseTo(Math.sqrt(7.2036 + 15 * 0.5904 + 2.36 * 2.36 * 12.75), 6);
+  });
+
+  it("splits blessed (15%) and unblessed (12%) drone kills when provided", () => {
+    const m = computeVitusModel(0, 3, 100, 40);
+    const meanDrops = 40 * 0.15 + 60 * 0.12;
+    const varDrops = 40 * 0.15 * 0.85 + 60 * 0.12 * 0.88;
+    expect(m.mean).toBeCloseTo(meanDrops * 2.36, 6);
+    expect(m.std).toBeCloseTo(Math.sqrt(meanDrops * 0.5904 + 2.36 * 2.36 * varDrops), 6);
   });
 
   it("uses wavesPerRotation for the rotation bonus (mirror defense)", () => {
     const mirror = computeVitusModel(10, 2, 0);
-    expect(mirror.mean).toBeCloseTo(10 + 10 * 0.1 * 2, 6);
+    expect(mirror.mean).toBeCloseTo(10 + 2 * (4 * 0.07 + 6 * 0.1), 6);
     const normal = computeVitusModel(10, 3, 0);
     expect(normal.mean).toBeGreaterThan(mirror.mean);
   });

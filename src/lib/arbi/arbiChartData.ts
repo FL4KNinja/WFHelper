@@ -89,10 +89,15 @@ function rotationWindows(stats: ArbiRunStats): ArbiInterval[] {
 }
 
 export function dpmSeries(stats: ArbiRunStats): number[] {
+  const pauses = stats.pauseIntervals ?? [];
   const windows = rotationWindows(stats);
   return dronesPerRotation(stats).map((count, i) => {
-    const durationSec = Math.max(windows[i].end - windows[i].start, 10);
-    return count / (durationSec / 60);
+    const window = windows[i];
+    const activeSec = Math.max(
+      window.end - window.start - overlapSeconds(pauses, window.start, window.end),
+      10,
+    );
+    return count / (activeSec / 60);
   });
 }
 

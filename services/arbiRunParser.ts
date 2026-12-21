@@ -33,7 +33,11 @@ const DEFENSE_REWARD = /Sys \[Info\]: Created \/Lotus\/Interface\/DefenseReward\
 const SURVIVAL_REWARD = /Sys \[Info\]: Created \/Lotus\/Interface\/SurvivalReward\.swf/;
 const MONITORED_TICKING = /AI \[Info\]: .*?MonitoredTicking (\d+)/;
 const WAVE_START_UNPAUSE = /WaveDefend\.lua: Starting wave (\d+)/;
+const MIRROR_LOOP_WAVE = /Loop Defense wave:/;
 const DEFENSE_WAVE = /WaveDefend\.lua: Defense wave: (\d+)/;
+const RESOURCE_BLESSING =
+  /LotusProfileData::AddPendingHubBlessing \/Lotus\/Types\/StoreItems\/Boosters\/ResourceDropChanceBlessingStoreItem\b/;
+const RESOURCE_BLESSING_SEC = 3 * 60 * 60;
 const SLEEP_BETWEEN = /WaveDefend\.lua: _SleepBetweenWaves/;
 const SLEEP_BETWEEN_3 = /WaveDefend\.lua: _SleepBetweenWaves\(3\)/;
 // Host-only defense line; the vector after "spawn point:" is the point, not the NPC.
@@ -337,6 +341,8 @@ export function createArbiParser(): ArbiParser {
   let pendingSector: string | null = null;
   /** Squad-overlay mission name, the only name source when joining in progress. */
   let cachedMission: { name: string; solNode: string } | null = null;
+  /** Most recent Relay Resource Drop Chance Blessing timestamp (3h duration). */
+  let lastResourceBlessingSec: number | null = null;
 
   function startRun(missionName: string, gameTimeSec: number): ArbiParserEvent {
     const { node, missionType, wavesPerRotation } = classifyMission(missionName);
@@ -392,6 +398,10 @@ export function createArbiParser(): ArbiParser {
 
     const tsMatch = line.match(EE_LOG_LINE_TS);
     const ts = tsMatch ? parseFloat(tsMatch[1]) : 0;
+
+    if (ts > 0 && RESOURCE_BLESSING.test(line)) {
+      lastResourceBlessingSec = ts;
+    }
 
     const sector = line.match(PENDING_SECTOR_PLAIN) ?? line.match(PENDING_SECTOR_JSON);
     if (sector) pendingSector = sector[1];
@@ -482,7 +492,7 @@ export function createArbiParser(): ArbiParser {
       if (run.currentPauseStart === null && ts > 0) run.currentPauseStart = ts;
     }
     let isUnpause = false;
-    if (WAVE_START_UNPAUSE.test(line)) {
+    if (WAVE_START_UNPAUSE.test(line) || MIRROR_LOOP_WAVE.test(line)) {
       run.eventCount++;
       if (run.missionType === "defense") isUnpause = true;
     }
@@ -945,6 +955,16 @@ export function createArbiParser(): ArbiParser {
       durationSec = Math.max(0, r.runEndSec - startSec);
     }
 
+    const launchSec = r.missionStartSec ?? r.runStartSec;
+    const activeDroneTs = clientResult ? clientResult.droneTimestamps : r.droneTimestamps;
+    let blessedDroneKills: number | null = null;
+    if (lastResourceBlessingSec !== null && lastResourceBlessingSec <= launchSec) {
+      const expiresAt = lastResourceBlessingSec + RESOURCE_BLESSING_SEC;
+      if (expiresAt <= startSec) blessedDroneKills = 0;
+      else if (expiresAt >= windowEndSec) blessedDroneKills = drones;
+      else blessedDroneKills = activeDroneTs.filter((t) => t <= expiresAt).length;
+    }
+
     let stats: ArbiRunStats | null = null;
     if (hasFullStats(r) && clientResult) {
       let avgDroneIntervalSec: number | null = null;
@@ -953,7 +973,7 @@ export function createArbiParser(): ArbiParser {
         const lastDrone = clientResult.droneTimestamps[drones - 1];
         avgDroneIntervalSec = (lastDrone - firstDrone) / (drones - 1);
       }
-      const model = computeVitusModel(r.rotations, r.wavesPerRotation, drones);
+      const model = computeVitusModel(r.rotations, r.wavesPerRotation, drones, blessedDroneKills);
       stats = {
         killsPerDrone: drones > 0 ? totalEnemies / drones : 0,
         avgDroneIntervalSec,
@@ -986,7 +1006,7 @@ export function createArbiParser(): ArbiParser {
         }
         avgDroneIntervalSec = sum / (drones - 1);
       }
-      const model = computeVitusModel(r.rotations, r.wavesPerRotation, drones);
+      const model = computeVitusModel(r.rotations, r.wavesPerRotation, drones, blessedDroneKills);
       stats = {
         killsPerDrone: drones > 0 ? totalEnemies / drones : 0,
         avgDroneIntervalSec,
@@ -1045,6 +1065,7 @@ export function createArbiParser(): ArbiParser {
       run = null;
       pendingSector = null;
       cachedMission = null;
+      lastResourceBlessingSec = null;
     },
   };
 }

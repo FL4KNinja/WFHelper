@@ -1271,4 +1271,41 @@ describe("a run joined as a client", () => {
     expect(clientDisruption?.stats?.saturationBuckets[0].label).toBe("0-4");
     expect(clientDisruption?.stats?.saturationBuckets.at(-1)?.label).toBe("45+");
   });
+
+  it("closes Mirror Defense reward pauses on Loop Defense wave without polluting waveStarts", () => {
+    const run = runParser([
+      "100.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Arbitration: Munio (Deimos)",
+      "102.000 Game [Info]: OnStateStarted, mission type=MT_DEFENSE",
+      "110.000 AI [Info]: OnAgentCreated /Lotus/Types/Enemies/Corpus/CorpusEliteShieldDroneAgent1 MonitoredTicking 1",
+      "300.000 Sys [Info]: Created /Lotus/Interface/DefenseReward.swf",
+      "325.000 Script [Info]: WaveDefend.lua: Loop Defense wave: 1",
+      "340.000 AI [Info]: OnAgentCreated /Lotus/Types/Enemies/Corpus/CorpusEliteShieldDroneAgent2 MonitoredTicking 2",
+      "500.000 Sys [Info]: Created /Lotus/Interface/DefenseReward.swf",
+    ]);
+
+    expect(run?.stats?.pauseIntervals).toEqual(
+      [
+        { start: 300, end: 325 },
+        { start: 500, end: 500 },
+      ].filter((iv) => iv.end > iv.start),
+    );
+    expect(run?.stats?.waves).toEqual([]);
+  });
+
+  it("splits blessed and unblessed drone kills when a 3h Resource Drop Chance Blessing expires mid-run", () => {
+    const run = runParser([
+      "100.000 Sys [Info]: LotusProfileData::AddPendingHubBlessing /Lotus/Types/StoreItems/Boosters/ResourceDropChanceBlessingStoreItem",
+      "10000.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Arbitration: Casta (Ceres)",
+      "10005.000 Game [Info]: OnStateStarted, mission type=MT_DEFENSE",
+      "10010.000 Script [Info]: WaveDefend.lua: Defense wave: 1",
+      // Blessing expires at 100 + 10800 = 10900: first drone blessed (15%), second unblessed (12%).
+      "10500.000 AI [Info]: OnAgentCreated /Lotus/Types/Enemies/Corpus/CorpusEliteShieldDroneAgent1 MonitoredTicking 1",
+      "11000.000 AI [Info]: OnAgentCreated /Lotus/Types/Enemies/Corpus/CorpusEliteShieldDroneAgent2 MonitoredTicking 2",
+      "11100.000 Sys [Info]: Created /Lotus/Interface/DefenseReward.swf",
+    ]);
+
+    // 1 early rotation @ 7% with 3 waves -> 1 + 0.21 = 1.21
+    // 1 blessed drone (0.15) + 1 unblessed drone (0.12) = 0.27 drops * 2.36 = 0.6372
+    expect(run?.stats?.expectedVitusMean).toBeCloseTo(1.21 + 0.27 * 2.36, 5);
+  });
 });

@@ -20,12 +20,16 @@ export function saturationThresholdFor(run: {
     : ARBI_SATURATION_THRESHOLD;
 }
 
-/** Vitus drop chance per drone kill. */
-const VITUS_DROP_CHANCE = 0.15;
+/** Vitus drop chance per drone kill with Resource Drop Chance Blessing active. */
+const VITUS_BLESSED_DROP_CHANCE = 0.15;
+/** Vitus drop chance per drone kill with only the base Mod/Resource Drop Chance booster. */
+const VITUS_BOOSTED_DROP_CHANCE = 0.12;
 /** Chance the Retriever mod doubles a drop (4 instead of 2 vitus). */
 const VITUS_RETRIEVER_CHANCE = 0.18;
-/** Chance a rotation reward is the bonus vitus bundle (scales with waves per rotation). */
-const ROTATION_VITUS_CHANCE = 0.1;
+/** Rotations 1-4 (A/A/B/B) roll the bonus vitus bundle at 7%; rotation 5+ (C) at 10%. */
+const EARLY_ROTATION_COUNT = 4;
+const EARLY_ROTATION_VITUS_CHANCE = 0.07;
+const LATE_ROTATION_VITUS_CHANCE = 0.1;
 
 interface VitusModel {
   mean: number;
@@ -36,17 +40,34 @@ export function computeVitusModel(
   rotations: number,
   wavesPerRotation: number,
   drones: number,
+  blessedDroneKills?: number | null,
 ): VitusModel {
   const meanVal = 4 * VITUS_RETRIEVER_CHANCE + 2 * (1 - VITUS_RETRIEVER_CHANCE);
   const expectValSq = 16 * VITUS_RETRIEVER_CHANCE + 4 * (1 - VITUS_RETRIEVER_CHANCE);
   const varVal = expectValSq - meanVal * meanVal;
 
-  const rotMean = rotations + rotations * ROTATION_VITUS_CHANCE * wavesPerRotation;
+  const rot = Math.max(0, rotations);
+  const earlyRot = Math.min(rot, EARLY_ROTATION_COUNT);
+  const lateRot = Math.max(0, rot - EARLY_ROTATION_COUNT);
+  const rotMean =
+    rot +
+    wavesPerRotation *
+      (earlyRot * EARLY_ROTATION_VITUS_CHANCE + lateRot * LATE_ROTATION_VITUS_CHANCE);
   const rotVar =
-    rotations * ROTATION_VITUS_CHANCE * (1 - ROTATION_VITUS_CHANCE) * wavesPerRotation ** 2;
+    wavesPerRotation ** 2 *
+    (earlyRot * EARLY_ROTATION_VITUS_CHANCE * (1 - EARLY_ROTATION_VITUS_CHANCE) +
+      lateRot * LATE_ROTATION_VITUS_CHANCE * (1 - LATE_ROTATION_VITUS_CHANCE));
 
-  const meanDrops = drones * VITUS_DROP_CHANCE;
-  const varDrops = drones * VITUS_DROP_CHANCE * (1 - VITUS_DROP_CHANCE);
+  const blessedDrones =
+    blessedDroneKills != null && Number.isFinite(blessedDroneKills)
+      ? Math.max(0, Math.min(drones, blessedDroneKills))
+      : drones;
+  const unblessedDrones = Math.max(0, drones - blessedDrones);
+  const meanDrops =
+    blessedDrones * VITUS_BLESSED_DROP_CHANCE + unblessedDrones * VITUS_BOOSTED_DROP_CHANCE;
+  const varDrops =
+    blessedDrones * VITUS_BLESSED_DROP_CHANCE * (1 - VITUS_BLESSED_DROP_CHANCE) +
+    unblessedDrones * VITUS_BOOSTED_DROP_CHANCE * (1 - VITUS_BOOSTED_DROP_CHANCE);
 
   const mean = rotMean + meanDrops * meanVal;
   const variance = rotVar + meanDrops * varVal + meanVal * meanVal * varDrops;
