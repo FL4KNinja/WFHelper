@@ -228,6 +228,18 @@ export const PT_SHOW_LOG_IN_FOLDER = "pt:show-log-in-folder";
 export const PT_RUN_SAVED = "pt-run-saved";
 export const PT_RUN_SKIPPED = "pt-run-skipped";
 
+export const ARENA_ENDO_GET_RUNS = "arena-endo:get-runs";
+export const ARENA_ENDO_REFRESH_RUNS = "arena-endo:refresh-runs";
+export const ARENA_ENDO_SET_TAGS = "arena-endo:set-tags";
+export const ARENA_ENDO_SET_NOTES = "arena-endo:set-notes";
+export const ARENA_ENDO_SET_ANNOTATIONS = "arena-endo:set-annotations";
+export const ARENA_ENDO_DELETE_RUN = "arena-endo:delete-run";
+export const ARENA_ENDO_DELETE_LOG = "arena-endo:delete-log";
+export const ARENA_ENDO_EXPORT_LOG = "arena-endo:export-log";
+export const ARENA_ENDO_IMPORT_LOG = "arena-endo:import-log";
+export const ARENA_ENDO_SHOW_LOG_IN_FOLDER = "arena-endo:show-log-in-folder";
+export const ARENA_ENDO_RUN_SAVED = "arena-endo-run-saved";
+
 export const ARBI_SCHED_GET = "arbi-sched:get";
 export const ARBI_SCHED_SET_OCCURRENCE = "arbi-sched:set-occurrence";
 export const ARBI_SCHED_SET_FAVORITE = "arbi-sched:set-favorite";

@@ -137,16 +137,19 @@ import {
   ARBI_RUN_SKIPPED,
   PT_RUN_SAVED,
   PT_RUN_SKIPPED,
+  ARENA_ENDO_RUN_SAVED,
   WARFRAME_UI_SCALE_UPDATED,
 } from "./config/shared/ipcChannels";
 import * as statsTracker from "./services/statsTracker";
 import * as arbiRunTracker from "./services/arbiRunTracker";
 import { initArbiVitusLink, stopArbiVitusLink } from "./services/arbiVitusLink";
 import * as ptRunTracker from "./services/profitTakerTracker";
+import * as arenaEndoTracker from "./services/arenaEndoTracker";
 import { setOcrDebugDumpsEnabled } from "./services/rewardScanDebug";
 import { setScanProfile } from "./services/scanPace";
 import * as arbiIpc from "./ipc/arbiIpc";
 import * as profitTakerIpc from "./ipc/profitTakerIpc";
+import * as arenaEndoIpc from "./ipc/arenaEndoIpc";
 import * as arbiScheduleIpc from "./ipc/arbiScheduleIpc";
 import * as customTimersIpc from "./ipc/customTimersIpc";
 import * as tradeTracker from "./services/tradeTracker";
@@ -516,6 +519,8 @@ function initTrackersAndSettings(profileStage: ProfileStage): void {
   ptRunTracker.initPtTracker();
   // One user-facing toggle covers both EE.log run trackers.
   ptRunTracker.setPtTrackingEnabled(ctx.overlaySettings.arbiTrackingEnabled !== false);
+  arenaEndoTracker.initArenaEndoTracker();
+  arenaEndoTracker.setArenaEndoTrackingEnabled(ctx.overlaySettings.arbiTrackingEnabled !== false);
   trayIpc.configureTray(revealMainWindow);
   if (ctx.overlaySettings.keepRunningOnClose === true) trayIpc.createTray();
   setOcrDebugDumpsEnabled(ctx.overlaySettings.ocrDebugImagesEnabled !== false);
@@ -549,6 +554,7 @@ function registerIpcHandlers(profileStage: ProfileStage): void {
   tradeNotificationIpc.register();
   arbiIpc.register();
   profitTakerIpc.register();
+  arenaEndoIpc.register();
   arbiScheduleIpc.register();
   customTimersIpc.register();
   notificationLogIpc.register();
@@ -739,6 +745,7 @@ function initGameMonitoring(profileStage: ProfileStage): void {
     onArbiRunSkipped: (info) => popoutIpc.broadcastToRenderers(ARBI_RUN_SKIPPED, info),
     onPtRunSaved: (run) => popoutIpc.broadcastToRenderers(PT_RUN_SAVED, run),
     onPtRunSkipped: (info) => popoutIpc.broadcastToRenderers(PT_RUN_SKIPPED, info),
+    onArenaEndoRunSaved: (run) => popoutIpc.broadcastToRenderers(ARENA_ENDO_RUN_SAVED, run),
   });
   if (eeLogPath) log.info("[EELog] Monitoring:", eeLogPath);
   else log.info("[EELog] EE.log not found - relic overlay trigger disabled");

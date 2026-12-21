@@ -31,6 +31,7 @@ import * as rewardOverlayIpc from "./rewardOverlayIpc";
 import * as arbiOverlayIpc from "./arbiOverlayIpc";
 import * as arbiRunTracker from "../services/arbiRunTracker";
 import * as ptRunTracker from "../services/profitTakerTracker";
+import * as arenaEndoTracker from "../services/arenaEndoTracker";
 import * as missionRewards from "../services/missionRewards";
 import * as wfmPresence from "../services/wfmPresence";
 import * as inventorySync from "../services/inventorySync";
@@ -485,6 +486,7 @@ function register(): void {
       applyOverlayInteractionSetting(previousSettings);
       arbiRunTracker.setArbiTrackingEnabled(settings.arbiTrackingEnabled !== false);
       ptRunTracker.setPtTrackingEnabled(settings.arbiTrackingEnabled !== false);
+      arenaEndoTracker.setArenaEndoTrackingEnabled(settings.arbiTrackingEnabled !== false);
       missionRewards.setTrackingEnabled(settings.missionTrackingEnabled === true);
       if (settings.keepRunningOnClose === true) createTray();
       else destroyTray();

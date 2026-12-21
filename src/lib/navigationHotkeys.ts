@@ -85,6 +85,7 @@ const SUBTABS_BY_VIEW: Record<SidebarViewName, readonly NavigationSubtabDef[]> =
   arbi: [
     { key: "arbitrations", labelKey: "common.arbitrations" },
     { key: "profitTaker", labelKey: "pt.tab" },
+    { key: "arenaEndo", labelKey: "arenaEndo.tab" },
   ],
   missions: [
     { key: "today", labelKey: "missions.period.today" },

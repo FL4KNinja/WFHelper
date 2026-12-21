@@ -33,9 +33,24 @@ import {
   shutdownPtTracker,
   setPtCallbacks,
 } from "./profitTakerTracker";
+import {
+  processArenaEndoLine,
+  notifyArenaEndoEeLogReset,
+  shutdownArenaEndoTracker,
+  setArenaEndoCallbacks,
+  setPendingArenaEndoModifier,
+  setPendingArenaEndoTotal,
+} from "./arenaEndoTracker";
+import {
+  cancelArenaEomEndoOcr,
+  cancelArenaModifierOcr,
+  scheduleArenaModifierOcr,
+  startArenaEomEndoOcr,
+} from "./arenaEndoOcr";
 import { announceTradeDialog, settleTradeDialog } from "./tradeDialogWatch";
 import type { ArbiRunRecord, ArbiSkippedRun } from "../config/shared/arbiTypes";
 import type { PtRunRecord, PtSkippedRun } from "../config/shared/profitTakerTypes";
+import type { ArenaEndoRunRecord } from "../config/shared/arenaEndoTypes";
 import { normalizeErrorMessage } from "../config/shared/errors";
 import type { TradeType, TradeDirection } from "../config/shared/statsTypes";
 import { stripPlatformGlyphs, isLogFrameworkLine, stripDialogArgTail } from "./tradeLogSanitize";
@@ -49,6 +64,7 @@ import {
 const log = withScope("eeLogMonitor");
 const LOGIN_COMPLETE_PATTERN = /\bMainMenu::LoginDone result=true\b/;
 const LOGIN_COMPLETE_DEDUP_MS = 30_000;
+let _inArenaMission = false;
 
 // Both real-time sources share the "dbwin" line tag, so file-poll echo dedup
 // behaves identically whether lines arrive via DBWIN or the Proton log tail.
@@ -346,6 +362,7 @@ function pollReadNewBytes(): void {
           resetLineDedupe();
           notifyEeLogReset();
           notifyPtEeLogReset();
+          notifyArenaEndoEeLogReset();
         }
       } catch {
         // ignore stat errors; retry next tick
@@ -630,6 +647,29 @@ function handleLine(line: string, source: "dbwin" | "file" = "file"): void {
   // Both run trackers ignore dbwin-source lines.
   processArbiLine(line, source);
   processProfitTakerLine(line, source);
+  processArenaEndoLine(line, source);
+
+  if (firstSighting) {
+    if (
+      line.includes("Game successfully connected to: /Lotus/Levels/KelaArenas/OceanArena.level")
+    ) {
+      _inArenaMission = true;
+      setPendingArenaEndoModifier(null);
+      setPendingArenaEndoTotal(null);
+      cancelArenaEomEndoOcr();
+      scheduleArenaModifierOcr((modifier) => setPendingArenaEndoModifier(modifier));
+    } else if (_inArenaMission && line.includes("EndOfMatch.lua: Mission Succeeded")) {
+      cancelArenaModifierOcr();
+      startArenaEomEndoOcr((endoTotal) => setPendingArenaEndoTotal(endoTotal));
+    } else if (
+      line.includes("EndOfMatch.lua: DBG: HudVis 0") ||
+      line.includes("TopMenu.lua: Abort: host/no session")
+    ) {
+      _inArenaMission = false;
+      cancelArenaModifierOcr();
+      cancelArenaEomEndoOcr();
+    }
+  }
 
   // Riven flow and delayed file echoes make InitMapping unsafe as a picker close.
   if (
@@ -778,6 +818,7 @@ interface EeLogHandlers {
   onArbiRunSkipped?: ((info: ArbiSkippedRun) => void) | null;
   onPtRunSaved?: ((run: PtRunRecord) => void) | null;
   onPtRunSkipped?: ((info: PtSkippedRun) => void) | null;
+  onArenaEndoRunSaved?: ((run: ArenaEndoRunRecord) => void) | null;
 }
 
 type NormalizedEeLogHandlers = {
@@ -808,6 +849,7 @@ const NULL_EE_LOG_HANDLERS: NormalizedEeLogHandlers = {
   onArbiRunSkipped: null,
   onPtRunSaved: null,
   onPtRunSkipped: null,
+  onArenaEndoRunSaved: null,
 };
 
 /** Keep a value only when it is a function, else null. */
@@ -850,6 +892,7 @@ function normalizeHandlers(
     onArbiRunSkipped: asFunction(handlers.onArbiRunSkipped),
     onPtRunSaved: asFunction(handlers.onPtRunSaved),
     onPtRunSkipped: asFunction(handlers.onPtRunSkipped),
+    onArenaEndoRunSaved: asFunction(handlers.onArenaEndoRunSaved),
   };
 }
 
@@ -898,6 +941,9 @@ export function startWatching(
     onRunSaved: normalized.onPtRunSaved,
     onRunSkipped: normalized.onPtRunSkipped,
   });
+  setArenaEndoCallbacks({
+    onRunSaved: normalized.onArenaEndoRunSaved,
+  });
 
   clearPollTimer();
   closePollFd();
@@ -930,6 +976,7 @@ export function startWatching(
     resetLineDedupe();
     notifyEeLogReset();
     notifyPtEeLogReset();
+    notifyArenaEndoEeLogReset();
   });
 
   pollTimer = setInterval(pollReadNewBytes, POLL_INTERVAL_MS);
@@ -950,8 +997,12 @@ export function startWatching(
 }
 
 export function stopWatching(): void {
+  _inArenaMission = false;
+  cancelArenaModifierOcr();
+  cancelArenaEomEndoOcr();
   shutdownArbiTracker();
   shutdownPtTracker();
+  shutdownArenaEndoTracker();
   stopDbwinWorker();
   stopProtonDebugstrMonitor();
   clearPendingTimers();

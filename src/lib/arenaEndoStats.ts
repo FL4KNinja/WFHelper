@@ -1,0 +1,174 @@
+import {
+  effectiveArenaEndoModifier,
+  type ArenaEndoModifier,
+  type ArenaEndoOutcome,
+  type ArenaEndoRole,
+  type ArenaEndoRunRecord,
+} from "../../config/shared/arenaEndoTypes.js";
+
+type ArenaEndoStratTag = "reave" | "akarius-ripkas" | "prisma-skana" | "standard";
+
+export interface ArenaEndoFilters {
+  role: "all" | ArenaEndoRole;
+  outcome: "all" | ArenaEndoOutcome;
+  modifier: "all" | ArenaEndoModifier;
+  tag: string;
+  showDuplicates: boolean;
+}
+
+interface ArenaEndoBenchmarkResult {
+  bucketKey: string;
+  sampleSize: number;
+  medianEndo: number;
+  deltaPct: number;
+  percentile: number;
+}
+
+interface ArenaEndoSummaryStats {
+  totalRuns: number;
+  completedRuns: number;
+  reinRuns: number;
+  nonReinRuns: number;
+  avgDurationSec: number | null;
+  avgEndo: number | null;
+  avgEndoPerMin: number | null;
+  avgWaveEfficiencyDelta: number | null;
+}
+
+export function arenaEndoStratTag(
+  run: Pick<ArenaEndoRunRecord, "loadoutAudit">,
+): ArenaEndoStratTag {
+  const audit = run.loadoutAudit;
+  if (!audit) return "standard";
+  if (audit.hasReave) return "reave";
+  if (audit.hasAkariusRipkas) return "akarius-ripkas";
+  if (audit.hasPrismaSkana) return "prisma-skana";
+  return "standard";
+}
+
+export function arenaEndoBucketKey(
+  run: Pick<ArenaEndoRunRecord, "mode" | "spawns" | "loadoutAudit">,
+): string {
+  const champs = run.spawns?.totalChamps ?? "?";
+  const zuras = run.spawns?.zuraCount ?? "?";
+  return `${run.mode}|${champs}|${zuras}|${arenaEndoStratTag(run)}`;
+}
+
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid];
+  return (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+export function arenaEndoBenchmark(
+  run: ArenaEndoRunRecord,
+  allRuns: readonly ArenaEndoRunRecord[],
+): ArenaEndoBenchmarkResult | null {
+  const endo = run.ocr?.endoTotal;
+  if (run.outcome !== "SUCCEEDED" || endo === undefined || !Number.isFinite(endo)) {
+    return null;
+  }
+
+  const bucketKey = arenaEndoBucketKey(run);
+  const peers = allRuns
+    .filter(
+      (candidate) =>
+        candidate.duplicateOf === undefined &&
+        candidate.outcome === "SUCCEEDED" &&
+        candidate.ocr?.endoTotal !== undefined &&
+        arenaEndoBucketKey(candidate) === bucketKey,
+    )
+    .map((candidate) => candidate.ocr!.endoTotal!);
+
+  if (peers.length === 0) return null;
+
+  const med = median(peers);
+  const deltaPct = med > 0 ? Math.round(((endo - med) / med) * 1000) / 10 : 0;
+  const atOrBelow = peers.filter((value) => value <= endo).length;
+  const percentile = Math.round((atOrBelow / peers.length) * 100);
+
+  return {
+    bucketKey,
+    sampleSize: peers.length,
+    medianEndo: Math.round(med),
+    deltaPct,
+    percentile,
+  };
+}
+
+export function arenaEndoFilterRuns(
+  runs: readonly ArenaEndoRunRecord[],
+  filters: ArenaEndoFilters,
+): ArenaEndoRunRecord[] {
+  const tagNeedle = filters.tag.trim().toLocaleLowerCase();
+  return runs.filter((run) => {
+    if (!filters.showDuplicates && run.duplicateOf !== undefined) return false;
+    if (filters.role !== "all" && run.role !== filters.role) return false;
+    if (filters.outcome !== "all" && run.outcome !== filters.outcome) return false;
+    if (filters.modifier !== "all" && effectiveArenaEndoModifier(run) !== filters.modifier) {
+      return false;
+    }
+    if (tagNeedle && !(run.tags ?? []).some((t) => t.toLocaleLowerCase() === tagNeedle)) {
+      return false;
+    }
+    return true;
+  });
+}
+
+export function arenaEndoSummaryStats(runs: readonly ArenaEndoRunRecord[]): ArenaEndoSummaryStats {
+  const completed = runs.filter((r) => r.outcome === "SUCCEEDED");
+  const reinRuns = runs.filter((r) => r.mode === "REIN").length;
+  const nonReinRuns = runs.filter((r) => r.mode === "NON_REIN").length;
+
+  const avgDurationSec =
+    completed.length > 0
+      ? completed.reduce((acc, r) => acc + r.durationSec, 0) / completed.length
+      : null;
+
+  const withEndo = completed.filter((r) => r.ocr?.endoTotal !== undefined);
+  const avgEndo =
+    withEndo.length > 0
+      ? Math.round(withEndo.reduce((acc, r) => acc + r.ocr!.endoTotal!, 0) / withEndo.length)
+      : null;
+
+  const withEndoRate = withEndo.filter((r) => r.durationSec > 0);
+  const avgEndoPerMin =
+    withEndoRate.length > 0
+      ? Math.round(
+          withEndoRate.reduce((acc, r) => acc + r.ocr!.endoTotal! / (r.durationSec / 60), 0) /
+            withEndoRate.length,
+        )
+      : null;
+
+  const withEfficiency = completed.filter(
+    (r) => r.spawns !== undefined && r.spawns.optimalWaveCount > 0,
+  );
+  const avgWaveEfficiencyDelta =
+    withEfficiency.length > 0
+      ? Math.round(
+          (withEfficiency.reduce((acc, r) => acc + r.spawns!.waveEfficiencyDelta, 0) /
+            withEfficiency.length) *
+            100,
+        ) / 100
+      : null;
+
+  return {
+    totalRuns: runs.length,
+    completedRuns: completed.length,
+    reinRuns,
+    nonReinRuns,
+    avgDurationSec,
+    avgEndo,
+    avgEndoPerMin,
+    avgWaveEfficiencyDelta,
+  };
+}
+
+export function formatArenaDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "—";
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds - mins * 60;
+  if (mins === 0) return `${secs.toFixed(1)}s`;
+  return `${mins}m ${secs.toFixed(0).padStart(2, "0")}s`;
+}

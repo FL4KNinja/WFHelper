@@ -314,6 +314,34 @@ export interface PreloadAPI {
   ) => Promise<IpcInvokeMap["showPtRunLogInFolder"]["return"]>;
   onPtRunSaved: (callback: (run: IpcEventMap["pt-run-saved"]) => void) => () => void;
   onPtRunSkipped: (callback: (info: IpcEventMap["pt-run-skipped"]) => void) => () => void;
+  getArenaEndoRuns: () => Promise<IpcInvokeMap["getArenaEndoRuns"]["return"]>;
+  refreshArenaEndoRuns: () => Promise<IpcInvokeMap["refreshArenaEndoRuns"]["return"]>;
+  setArenaEndoRunTags: (
+    id: IpcInvokeMap["setArenaEndoRunTags"]["args"][0],
+    tags: IpcInvokeMap["setArenaEndoRunTags"]["args"][1],
+  ) => Promise<IpcInvokeMap["setArenaEndoRunTags"]["return"]>;
+  setArenaEndoRunNotes: (
+    id: IpcInvokeMap["setArenaEndoRunNotes"]["args"][0],
+    notes: IpcInvokeMap["setArenaEndoRunNotes"]["args"][1],
+  ) => Promise<IpcInvokeMap["setArenaEndoRunNotes"]["return"]>;
+  setArenaEndoAnnotations: (
+    id: IpcInvokeMap["setArenaEndoAnnotations"]["args"][0],
+    patch: IpcInvokeMap["setArenaEndoAnnotations"]["args"][1],
+  ) => Promise<IpcInvokeMap["setArenaEndoAnnotations"]["return"]>;
+  deleteArenaEndoRun: (
+    id: IpcInvokeMap["deleteArenaEndoRun"]["args"][0],
+  ) => Promise<IpcInvokeMap["deleteArenaEndoRun"]["return"]>;
+  deleteArenaEndoRunLog: (
+    id: IpcInvokeMap["deleteArenaEndoRunLog"]["args"][0],
+  ) => Promise<IpcInvokeMap["deleteArenaEndoRunLog"]["return"]>;
+  exportArenaEndoRunLog: (
+    id: IpcInvokeMap["exportArenaEndoRunLog"]["args"][0],
+  ) => Promise<IpcInvokeMap["exportArenaEndoRunLog"]["return"]>;
+  importArenaEndoLog: () => Promise<IpcInvokeMap["importArenaEndoLog"]["return"]>;
+  showArenaEndoRunLogInFolder: (
+    id: IpcInvokeMap["showArenaEndoRunLogInFolder"]["args"][0],
+  ) => Promise<IpcInvokeMap["showArenaEndoRunLogInFolder"]["return"]>;
+  onArenaEndoRunSaved: (callback: (run: IpcEventMap["arena-endo-run-saved"]) => void) => () => void;
   getMissionRewards: () => Promise<IpcInvokeMap["getMissionRewards"]["return"]>;
   getMissionRewardsPage: (
     query: IpcInvokeMap["getMissionRewardsPage"]["args"][0],

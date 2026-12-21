@@ -32,6 +32,21 @@
       minSpan: "full",
       canHide: false,
     },
+    {
+      id: "arbi.arenaFilters",
+      view: "arbi",
+      labelKey: "common.filters",
+      defaultSpan: "full",
+      canCollapse: true,
+    },
+    {
+      id: "arbi.arenaRuns",
+      view: "arbi",
+      labelKey: "arenaEndo.title",
+      defaultSpan: "full",
+      minSpan: "full",
+      canHide: false,
+    },
   ]);
 </script>
 
@@ -52,6 +67,26 @@
   import HeaderTabs from "../components/HeaderTabs.svelte";
   import PtRunList from "../components/profitTaker/PtRunList.svelte";
   import PtRunDetail from "../components/profitTaker/PtRunDetail.svelte";
+  import ArenaEndoRunList from "../components/arenaEndo/ArenaEndoRunList.svelte";
+  import ArenaEndoRunDetail from "../components/arenaEndo/ArenaEndoRunDetail.svelte";
+  import {
+    ARENA_ENDO_MODIFIER_FULL_NAMES,
+    ARENA_ENDO_MODIFIER_LABELS,
+    ARENA_ENDO_MODIFIERS,
+  } from "../../config/shared/arenaEndoTypes.js";
+  import {
+    arenaEndoFilterRuns,
+    arenaEndoSummaryStats,
+    formatArenaDuration,
+    type ArenaEndoFilters,
+  } from "../lib/arenaEndoStats.js";
+  import {
+    arenaEndoDiskUsageBytes,
+    arenaEndoRuns,
+    arenaEndoRunsLoaded,
+    loadArenaEndoRuns,
+    refreshArenaEndoRuns,
+  } from "../stores/arenaEndoRuns.js";
   import { ptBestRunIds, ptFilterRuns, type PtFilters } from "../lib/profitTakerStats.js";
   import { persistedString } from "../lib/persistence.js";
   import { pendingSubtabNavigation } from "../stores/navigationHotkeys.js";
@@ -85,8 +120,9 @@
 
   const ARBI_SECTIONS = ["arbi.filters", "arbi.runs"];
   const PT_SECTIONS = ["arbi.ptFilters", "arbi.ptRuns"];
+  const ARENA_SECTIONS = ["arbi.arenaFilters", "arbi.arenaRuns"];
 
-  const ANALYZE_TABS = ["arbitrations", "profitTaker"] as const;
+  const ANALYZE_TABS = ["arbitrations", "profitTaker", "arenaEndo"] as const;
   type AnalyzeTab = (typeof ANALYZE_TABS)[number];
   const asAnalyzeTab = (key: string | null): AnalyzeTab =>
     ANALYZE_TABS.includes(key as AnalyzeTab) ? (key as AnalyzeTab) : "arbitrations";
@@ -110,6 +146,7 @@
   $: tabOptions = [
     { key: "arbitrations", label: $tr("common.arbitrations") },
     { key: "profitTaker", label: $tr("pt.tab") },
+    { key: "arenaEndo", label: $tr("arenaEndo.tab") },
   ];
 
   let selectedRunId: string | null = null;
@@ -138,6 +175,44 @@
   let ptFilterTo = "";
   let ptFilterTag = "";
   let ptShowDuplicates = false;
+
+  let selectedArenaRunId: string | null = null;
+  let arenaFilterRole: ArenaEndoFilters["role"] = "all";
+  let arenaFilterOutcome: ArenaEndoFilters["outcome"] = "all";
+  let arenaFilterModifier: ArenaEndoFilters["modifier"] = "all";
+  let arenaFilterTag = "";
+  let arenaShowDuplicates = false;
+
+  $: selectedArenaRun = selectedArenaRunId
+    ? ($arenaEndoRuns.find((r) => r.id === selectedArenaRunId) ?? null)
+    : null;
+  $: arenaAllTags = [
+    ...new Map($arenaEndoRuns.flatMap((r) => r.tags ?? []).map((t) => [tagKey(t), t])).values(),
+  ].sort((a, b) => a.localeCompare(b));
+  $: if (arenaFilterTag && !arenaAllTags.some((t) => tagKey(t) === tagKey(arenaFilterTag))) {
+    arenaFilterTag = "";
+  }
+  $: arenaFilteredRuns = arenaEndoFilterRuns($arenaEndoRuns, {
+    role: arenaFilterRole,
+    outcome: arenaFilterOutcome,
+    modifier: arenaFilterModifier,
+    tag: arenaFilterTag,
+    showDuplicates: arenaShowDuplicates,
+  });
+  $: arenaSummary = arenaEndoSummaryStats(arenaFilteredRuns);
+  $: arenaFiltersActive =
+    arenaFilterRole !== "all" ||
+    arenaFilterOutcome !== "all" ||
+    arenaFilterModifier !== "all" ||
+    Boolean(arenaFilterTag) ||
+    arenaShowDuplicates;
+  function clearArenaFilters(): void {
+    arenaFilterRole = "all";
+    arenaFilterOutcome = "all";
+    arenaFilterModifier = "all";
+    arenaFilterTag = "";
+    arenaShowDuplicates = false;
+  }
 
   $: selectedRun = selectedRunId ? ($arbiRuns.find((r) => r.id === selectedRunId) ?? null) : null;
 
@@ -291,6 +366,11 @@
     if (!$ptRunsLoaded) {
       void loadPtRuns().catch((err) => log.warn("[PT] initial load failed", String(err)));
     }
+    if (!$arenaEndoRunsLoaded) {
+      void loadArenaEndoRuns().catch((err) =>
+        log.warn("[ArenaEndo] initial load failed", String(err)),
+      );
+    }
     if (!$overlaySettingsLoaded) {
       invoke("getOverlaySettings")
         .then((loaded) => loaded && applyOverlaySettingsResponse(loaded))
@@ -304,6 +384,7 @@
     try {
       await refreshArbiRuns();
       await refreshPtRuns();
+      await refreshArenaEndoRuns();
     } catch (err) {
       // ThemedButton drops the returned promise, so an escaping rejection would
       // only ever surface as an unhandled renderer rejection.
@@ -344,6 +425,24 @@
           skipped: String(result.skipped),
         });
         await loadPtRuns();
+      }
+    } finally {
+      importBusy = false;
+    }
+  }
+
+  async function importArenaLog(): Promise<void> {
+    if (importBusy) return;
+    importBusy = true;
+    importStatus = "";
+    try {
+      const result = await invoke("importArenaEndoLog");
+      if (result.imported.length > 0 || result.skipped > 0) {
+        importStatus = $tr("arenaEndo.importResult", {
+          imported: String(result.imported.length),
+          skipped: String(result.skipped),
+        });
+        await loadArenaEndoRuns();
       }
     } finally {
       importBusy = false;
@@ -585,6 +684,180 @@
             {/if}
           </LayoutGrid>
         {/if}
+      {/if}
+    {:else if analyzeTab === "arenaEndo"}
+      {#if selectedArenaRun}
+        <ArenaEndoRunDetail
+          run={selectedArenaRun}
+          orderedRuns={arenaFilteredRuns}
+          allRuns={$arenaEndoRuns}
+          onBack={() => (selectedArenaRunId = null)}
+          onNavigate={(id) => (selectedArenaRunId = id)}
+        />
+      {:else}
+        <header class="view-header mb-0 items-end">
+          <div class="flex flex-col gap-1">
+            <h2>{$tr("arenaEndo.title")}</h2>
+            <p class="m-0 text-sm text-text-secondary">
+              {$tr("arbi.runCount", { count: String($arenaEndoRuns.length) })} ·
+              {$tr("arbi.diskUsage", { size: formatBytes($arenaEndoDiskUsageBytes) })}
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            {#if importStatus}
+              <span class="text-xs text-text-muted">{importStatus}</span>
+            {/if}
+            <ThemedButton
+              onClick={refreshRuns}
+              disabled={refreshBusy}
+              title={$tr("arbi.refreshTitle")}>{$tr("common.refresh")}</ThemedButton
+            >
+            <ThemedButton onClick={importArenaLog} disabled={importBusy}
+              >{$tr("arbi.import")}</ThemedButton
+            >
+            <EditLayoutBar view="arbi" only={ARENA_SECTIONS} />
+          </div>
+        </header>
+
+        <div class="grid grid-cols-5 gap-2.5 max-[960px]:grid-cols-2">
+          <ThemedPanel className="flex flex-col gap-0.5 p-3">
+            <span class="text-[0.65rem] uppercase tracking-wide text-text-muted">
+              {$tr("arenaEndo.stat.completed")}
+            </span>
+            <span class="font-display text-lg font-semibold text-text-primary">
+              {arenaSummary.completedRuns} / {arenaSummary.totalRuns}
+            </span>
+          </ThemedPanel>
+          <ThemedPanel className="flex flex-col gap-0.5 p-3">
+            <span class="text-[0.65rem] uppercase tracking-wide text-text-muted">
+              {$tr("arenaEndo.stat.modeSplit")}
+            </span>
+            <span class="font-display text-lg font-semibold text-text-primary">
+              {arenaSummary.reinRuns} / {arenaSummary.nonReinRuns}
+            </span>
+          </ThemedPanel>
+          <ThemedPanel className="flex flex-col gap-0.5 p-3">
+            <span class="text-[0.65rem] uppercase tracking-wide text-text-muted">
+              {$tr("arenaEndo.stat.avgDuration")}
+            </span>
+            <span class="font-display text-lg font-semibold text-text-primary">
+              {arenaSummary.avgDurationSec !== null
+                ? formatArenaDuration(arenaSummary.avgDurationSec)
+                : "—"}
+            </span>
+          </ThemedPanel>
+          <ThemedPanel className="flex flex-col gap-0.5 p-3">
+            <span class="text-[0.65rem] uppercase tracking-wide text-text-muted">
+              {$tr("arenaEndo.stat.avgEndo")}
+            </span>
+            <span class="font-display text-lg font-semibold text-accent">
+              {arenaSummary.avgEndo !== null ? arenaSummary.avgEndo.toLocaleString() : "—"}
+            </span>
+          </ThemedPanel>
+          <ThemedPanel className="flex flex-col gap-0.5 p-3">
+            <span class="text-[0.65rem] uppercase tracking-wide text-text-muted">
+              {$tr("arenaEndo.stat.endoPerMin")}
+            </span>
+            <span class="font-display text-lg font-semibold text-accent">
+              {arenaSummary.avgEndoPerMin !== null
+                ? arenaSummary.avgEndoPerMin.toLocaleString()
+                : "—"}
+            </span>
+          </ThemedPanel>
+        </div>
+
+        <LayoutGrid view="arbi" only={ARENA_SECTIONS} let:sectionId>
+          {#if sectionId === "arbi.arenaFilters"}
+            <div class="flex flex-wrap items-center gap-3 text-xs">
+              <label class="flex flex-col gap-1">
+                <span class="uppercase tracking-wide text-text-muted"
+                  >{$tr("arenaEndo.col.role")}</span
+                >
+                <select
+                  bind:value={arenaFilterRole}
+                  class="rounded border border-border bg-bg-raised px-2 py-1 text-text-primary"
+                >
+                  <option value="all">{$tr("common.all")}</option>
+                  <option value="HOST">HOST</option>
+                  <option value="CLIENT">CLIENT</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="uppercase tracking-wide text-text-muted"
+                  >{$tr("arenaEndo.col.outcome")}</span
+                >
+                <select
+                  bind:value={arenaFilterOutcome}
+                  class="rounded border border-border bg-bg-raised px-2 py-1 text-text-primary"
+                >
+                  <option value="all">{$tr("common.all")}</option>
+                  <option value="SUCCEEDED">{$tr("arenaEndo.outcome.succeeded")}</option>
+                  <option value="ABORTED">{$tr("arenaEndo.outcome.aborted")}</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="uppercase tracking-wide text-text-muted"
+                  >{$tr("arenaEndo.col.modifier")}</span
+                >
+                <select
+                  bind:value={arenaFilterModifier}
+                  class="rounded border border-border bg-bg-raised px-2 py-1 text-text-primary"
+                >
+                  <option value="all">{$tr("common.all")}</option>
+                  {#each ARENA_ENDO_MODIFIERS as mod (mod)}
+                    <option value={mod} title={ARENA_ENDO_MODIFIER_FULL_NAMES[mod]}>
+                      {ARENA_ENDO_MODIFIER_LABELS[mod]}
+                    </option>
+                  {/each}
+                  <option value="UNKNOWN">—</option>
+                </select>
+              </label>
+              {#if arenaAllTags.length > 0}
+                <label class="flex flex-col gap-1">
+                  <span class="uppercase tracking-wide text-text-muted"
+                    >{$tr("arenaEndo.col.tags")}</span
+                  >
+                  <select
+                    bind:value={arenaFilterTag}
+                    class="rounded border border-border bg-bg-raised px-2 py-1 text-text-primary"
+                  >
+                    <option value="">{$tr("common.all")}</option>
+                    {#each arenaAllTags as tag (tag)}
+                      <option value={tag}>{tag}</option>
+                    {/each}
+                  </select>
+                </label>
+              {/if}
+              <label class="flex cursor-pointer items-center gap-1.5 self-end pb-1">
+                <input type="checkbox" bind:checked={arenaShowDuplicates} />
+                <span class="text-text-secondary">{$tr("arbi.filter.showDuplicates")}</span>
+              </label>
+              <div class="ml-auto flex items-center gap-2">
+                <span class="text-text-muted">
+                  {$tr("arbi.filter.showing", {
+                    shown: String(arenaFilteredRuns.length),
+                    total: String($arenaEndoRuns.length),
+                  })}
+                </span>
+                {#if arenaFiltersActive}
+                  <button
+                    type="button"
+                    class="cursor-pointer rounded border border-border px-2 py-1 text-text-secondary transition-colors hover:border-accent hover:text-accent"
+                    on:click={clearArenaFilters}>{$tr("arbi.filter.clear")}</button
+                  >
+                {/if}
+              </div>
+            </div>
+          {:else if sectionId === "arbi.arenaRuns"}
+            <ThemedPanel className="p-2">
+              <ArenaEndoRunList
+                runs={arenaFilteredRuns}
+                allRuns={$arenaEndoRuns}
+                onSelect={(id) => (selectedArenaRunId = id)}
+              />
+            </ThemedPanel>
+          {/if}
+        </LayoutGrid>
       {/if}
     {:else if selectedPtRun}
       <PtRunDetail

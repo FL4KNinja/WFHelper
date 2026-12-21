@@ -14,6 +14,7 @@ import {
   subscribeArbiRunSkipped,
 } from "../stores/arbiRuns.js";
 import { subscribePtRunSaved, subscribePtRunSkipped } from "../stores/ptRuns.js";
+import { subscribeArenaEndoRunSaved } from "../stores/arenaEndoRuns.js";
 import { currentView } from "../stores/app.js";
 import { inventoryData, inventoryModifiedAt, parsedItems } from "../stores/data.js";
 import { masteryData } from "../stores/mastery.js";
@@ -48,6 +49,7 @@ export function initRendererEvents(): () => void {
     subscribeArbiRunSkipped(),
     subscribePtRunSaved(),
     subscribePtRunSkipped(),
+    subscribeArenaEndoRunSaved(),
 
     on("inventory-updated", async (data) => {
       if (data === null) {

@@ -801,6 +801,46 @@ export interface IpcInvokeMap {
     args: [id: string];
     return: { ok: boolean };
   };
+  getArenaEndoRuns: {
+    args: [];
+    return: ArenaEndoRunsPayload;
+  };
+  refreshArenaEndoRuns: {
+    args: [];
+    return: ArenaEndoRunsPayload;
+  };
+  setArenaEndoRunTags: {
+    args: [id: string, tags: string[]];
+    return: ArenaEndoRunRecord | null;
+  };
+  setArenaEndoRunNotes: {
+    args: [id: string, notes: string];
+    return: ArenaEndoRunRecord | null;
+  };
+  setArenaEndoAnnotations: {
+    args: [id: string, patch: ArenaEndoAnnotationPatch];
+    return: ArenaEndoRunRecord | null;
+  };
+  deleteArenaEndoRun: {
+    args: [id: string];
+    return: { ok: boolean };
+  };
+  deleteArenaEndoRunLog: {
+    args: [id: string];
+    return: ArenaEndoRunRecord | null;
+  };
+  exportArenaEndoRunLog: {
+    args: [id: string];
+    return: { ok: boolean };
+  };
+  importArenaEndoLog: {
+    args: [];
+    return: ArenaEndoImportResult;
+  };
+  showArenaEndoRunLogInFolder: {
+    args: [id: string];
+    return: { ok: boolean };
+  };
   workbenchGetState: {
     args: [];
     return: WorkbenchState;
@@ -988,6 +1028,14 @@ import type {
 export type { PtRunRecord };
 
 import type {
+  ArenaEndoAnnotationPatch,
+  ArenaEndoImportResult,
+  ArenaEndoRunRecord,
+  ArenaEndoRunsPayload,
+} from "../../config/shared/arenaEndoTypes.js";
+export type { ArenaEndoRunRecord };
+
+import type {
   MissionRewardsPage,
   MissionRewardsPayload,
   MissionRewardsQuery,
@@ -1023,6 +1071,7 @@ export interface IpcEventMap {
   "arbi-open-run": string;
   "pt-run-saved": PtRunRecord;
   "pt-run-skipped": PtSkippedRun;
+  "arena-endo-run-saved": ArenaEndoRunRecord;
   "mission-rewards-updated": MissionRewardsPayload;
   "bounty-alerts-updated": import("../../config/shared/bountyAlerts.js").BountyAlert[];
   "custom-timers-updated": CustomTimer[];
