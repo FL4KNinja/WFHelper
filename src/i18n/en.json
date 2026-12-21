@@ -1664,6 +1664,7 @@
   "settings.webhookDiscord": "Discord webhook",
   "settings.webhookGeneric": "Custom webhook",
   "settings.webhookUrlPlaceholder": "https://...",
+  "settings.webhookSourceOverridePlaceholder": "Optional Discord channel URL (defaults to main)",
   "settings.webhookTest": "Send test",
   "settings.webhookClear": "Clear webhook",
   "settings.webhookSaved": "Webhook saved",

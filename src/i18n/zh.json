@@ -1649,6 +1649,7 @@
   "settings.webhookDiscord": "Discord Webhook",
   "settings.webhookGeneric": "自定义 Webhook",
   "settings.webhookUrlPlaceholder": "https://...",
+  "settings.webhookSourceOverridePlaceholder": "可选 Discord 频道 URL（默认使用主 Webhook）",
   "settings.webhookTest": "发送测试",
   "settings.webhookClear": "清除 Webhook",
   "settings.webhookSaved": "Webhook 已保存",

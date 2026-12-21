@@ -1566,6 +1566,7 @@
   "settings.webhookGeneric": "사용자 지정 웹훅",
   "settings.webhookTest": "테스트 보내기",
   "settings.webhookClear": "웹훅 지우기",
+  "settings.webhookSourceOverridePlaceholder": "선택 사항: Discord 채널 URL (기본값: 메인 웹훅)",
   "settings.webhookSaved": "웹훅 저장됨",
   "settings.webhookCleared": "웹훅 삭제됨",
   "settings.webhookTestSent": "테스트 알림 보냄",

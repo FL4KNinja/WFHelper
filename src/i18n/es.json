@@ -1531,6 +1531,7 @@
   "settings.webhookGeneric": "Webhook personalizado",
   "settings.webhookTest": "Enviar prueba",
   "settings.webhookClear": "Borrar webhook",
+  "settings.webhookSourceOverridePlaceholder": "URL opcional de canal de Discord (por defecto el principal)",
   "settings.webhookSaved": "Webhook guardado",
   "settings.webhookCleared": "Webhook eliminado",
   "settings.webhookTestSent": "Notificación de prueba enviada",
