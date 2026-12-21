@@ -1,3 +1,5 @@
+export type WeeklyWikiVendor = "acrithis" | "natahgasa";
+
 export interface AcrithisStockDoc {
   observedRaw: string;
   observedUtcMs: number;
@@ -9,7 +11,7 @@ export type AcrithisStockResult =
   | { ok: true; doc: AcrithisStockDoc }
   | { ok: false; error: string };
 
-const MAX_ITEMS = 10;
+const MAX_ITEMS = 12;
 const MAX_ITEM_LENGTH = 80;
 
 const MONTHS: Readonly<Record<string, number>> = {
@@ -86,9 +88,10 @@ export function parseUtcCalendarDateMs(raw: string): number | null {
   return null;
 }
 
-/** Parses `{{#vardefine:...}}` entries from Acrithis/Current_Offerings?action=raw. */
-export function parseAcrithisOfferingsWikitext(
+function parseWikiVendorOfferings(
   wikitext: string,
+  observedKeys: readonly string[],
+  itemPrefix: string,
   fetchedAt = Date.now(),
 ): AcrithisStockDoc | null {
   if (!wikitext || typeof wikitext !== "string") return null;
@@ -104,13 +107,21 @@ export function parseAcrithisOfferingsWikitext(
     match = re.exec(stripped);
   }
 
-  const observedRaw = (vars.get("AcrithisObserved") ?? vars.get("AcrithisOserved") ?? "").trim();
+  let observedRaw = "";
+  for (const key of observedKeys) {
+    const candidate = vars.get(key)?.trim();
+    if (candidate) {
+      observedRaw = candidate;
+      break;
+    }
+  }
   const observedUtcMs = parseUtcCalendarDateMs(observedRaw);
   if (observedUtcMs === null) return null;
 
+  const itemRe = new RegExp(`^${itemPrefix}(\\d+)$`, "i");
   const indexed: Array<{ index: number; name: string }> = [];
   for (const [key, value] of vars.entries()) {
-    const itemMatch = /^AcrithisItem(\d+)$/i.exec(key);
+    const itemMatch = itemRe.exec(key);
     if (!itemMatch) continue;
     const name = value.replace(/\s+/g, " ").trim().slice(0, MAX_ITEM_LENGTH);
     if (!name) continue;
@@ -127,6 +138,32 @@ export function parseAcrithisOfferingsWikitext(
     items,
     fetchedAt,
   };
+}
+
+/** Parses `{{#vardefine:...}}` entries from Acrithis/Current_Offerings?action=raw. */
+export function parseAcrithisOfferingsWikitext(
+  wikitext: string,
+  fetchedAt = Date.now(),
+): AcrithisStockDoc | null {
+  return parseWikiVendorOfferings(
+    wikitext,
+    ["AcrithisObserved", "AcrithisOserved"],
+    "AcrithisItem",
+    fetchedAt,
+  );
+}
+
+/** Parses `{{#vardefine:...}}` entries from Natahgasa/Current_Offerings?action=raw. */
+export function parseNatahgasaOfferingsWikitext(
+  wikitext: string,
+  fetchedAt = Date.now(),
+): AcrithisStockDoc | null {
+  return parseWikiVendorOfferings(
+    wikitext,
+    ["NatahgasaObserved", "NatahgasaOserved"],
+    "NatahgasaItem",
+    fetchedAt,
+  );
 }
 
 /** Start of the current Monday 00:00:00 UTC weekly reset window. */

@@ -11,7 +11,8 @@ import { invoke } from "../ipc.js";
 import { log } from "../log.js";
 import { readStorage, writeStorage } from "../persistence.js";
 
-const STORAGE_KEY = "wf_acrithis_stock_v1";
+const ACRITHIS_STORAGE_KEY = "wf_acrithis_stock_v1";
+const NATAHGASA_STORAGE_KEY = "wf_natahgasa_stock_v1";
 const REVALIDATE_AFTER_MS = 15 * 60 * 1000;
 const STALE_REVALIDATE_AFTER_MS = 5 * 60 * 1000;
 const STORAGE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -27,9 +28,10 @@ interface AcrithisResolvedItem {
   uniqueName: string;
 }
 
-let _memoryDoc: AcrithisStockDoc | null = null;
-let _memorySavedAt = 0;
-let _inFlight: Promise<AcrithisStockDoc | null> | null = null;
+interface VendorStockLoader {
+  load: (force?: boolean) => Promise<AcrithisStockDoc | null>;
+  reset: () => void;
+}
 
 function parseStoredDoc(value: unknown): AcrithisStockDoc | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -45,72 +47,106 @@ function parseStoredDoc(value: unknown): AcrithisStockDoc | null {
   return { observedRaw, observedUtcMs, items, fetchedAt };
 }
 
-function readStored(): StoredCopy | null {
-  const raw = readStorage(STORAGE_KEY);
-  if (!raw) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    const record = parsed as Record<string, unknown>;
-    const savedAt = toFiniteNumber(record.savedAt);
-    if (savedAt == null || savedAt <= 0 || Date.now() - savedAt > STORAGE_MAX_AGE_MS) return null;
-    const doc = parseStoredDoc(record.doc);
-    if (!doc) return null;
-    return { savedAt, doc };
-  } catch {
-    return null;
-  }
-}
-
-function writeStored(copy: StoredCopy): void {
-  writeStorage(STORAGE_KEY, JSON.stringify(copy));
-}
-
 function isFresh(doc: AcrithisStockDoc, savedAt: number, nowMs: number): boolean {
   const ttl = isAcrithisStockReported(doc, nowMs) ? REVALIDATE_AFTER_MS : STALE_REVALIDATE_AFTER_MS;
   return nowMs - savedAt < ttl;
 }
 
-export async function loadAcrithisStock(force = false): Promise<AcrithisStockDoc | null> {
-  const nowMs = Date.now();
-  if (!force && _memoryDoc && isFresh(_memoryDoc, _memorySavedAt, nowMs)) {
-    return _memoryDoc;
-  }
-  if (!force && _inFlight) return _inFlight;
+function createVendorStockLoader(
+  storageKey: string,
+  channel: "getAcrithisStock" | "getNatahgasaStock",
+  label: string,
+): VendorStockLoader {
+  let memoryDoc: AcrithisStockDoc | null = null;
+  let memorySavedAt = 0;
+  let inFlight: Promise<AcrithisStockDoc | null> | null = null;
 
-  const task = (async (): Promise<AcrithisStockDoc | null> => {
-    const cached = !force ? readStored() : null;
-    if (cached && isFresh(cached.doc, cached.savedAt, Date.now())) {
-      _memoryDoc = cached.doc;
-      _memorySavedAt = cached.savedAt;
-      return cached.doc;
-    }
-
+  function readStored(): StoredCopy | null {
+    const raw = readStorage(storageKey);
+    if (!raw) return null;
     try {
-      const result = await invoke("getAcrithisStock", force);
-      if (result.ok) {
-        const savedAt = Date.now();
-        _memoryDoc = result.doc;
-        _memorySavedAt = savedAt;
-        writeStored({ savedAt, doc: result.doc });
-        return result.doc;
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+      const record = parsed as Record<string, unknown>;
+      const savedAt = toFiniteNumber(record.savedAt);
+      if (savedAt == null || savedAt <= 0 || Date.now() - savedAt > STORAGE_MAX_AGE_MS) {
+        return null;
       }
-      return cached?.doc ?? _memoryDoc ?? null;
-    } catch (error) {
-      log.warn("[AcrithisStock] load failed:", error);
-      return cached?.doc ?? _memoryDoc ?? null;
+      const doc = parseStoredDoc(record.doc);
+      if (!doc) return null;
+      return { savedAt, doc };
+    } catch {
+      return null;
     }
-  })();
+  }
 
-  _inFlight = task.finally(() => {
-    _inFlight = null;
-  });
-  return _inFlight;
+  function writeStored(copy: StoredCopy): void {
+    writeStorage(storageKey, JSON.stringify(copy));
+  }
+
+  async function load(force = false): Promise<AcrithisStockDoc | null> {
+    const nowMs = Date.now();
+    if (!force && memoryDoc && isFresh(memoryDoc, memorySavedAt, nowMs)) {
+      return memoryDoc;
+    }
+    if (!force && inFlight) return inFlight;
+
+    const task = (async (): Promise<AcrithisStockDoc | null> => {
+      const cached = !force ? readStored() : null;
+      if (cached && isFresh(cached.doc, cached.savedAt, Date.now())) {
+        memoryDoc = cached.doc;
+        memorySavedAt = cached.savedAt;
+        return cached.doc;
+      }
+
+      try {
+        const result = await invoke(channel, force);
+        if (result.ok) {
+          const savedAt = Date.now();
+          memoryDoc = result.doc;
+          memorySavedAt = savedAt;
+          writeStored({ savedAt, doc: result.doc });
+          return result.doc;
+        }
+        return cached?.doc ?? memoryDoc ?? null;
+      } catch (error) {
+        log.warn(`[${label}] load failed:`, error);
+        return cached?.doc ?? memoryDoc ?? null;
+      }
+    })();
+
+    inFlight = task.finally(() => {
+      inFlight = null;
+    });
+    return inFlight;
+  }
+
+  function reset(): void {
+    memoryDoc = null;
+    memorySavedAt = 0;
+    inFlight = null;
+  }
+
+  return { load, reset };
 }
 
+const acrithisLoader = createVendorStockLoader(
+  ACRITHIS_STORAGE_KEY,
+  "getAcrithisStock",
+  "AcrithisStock",
+);
+const natahgasaLoader = createVendorStockLoader(
+  NATAHGASA_STORAGE_KEY,
+  "getNatahgasaStock",
+  "NatahgasaStock",
+);
+
+export const loadAcrithisStock = acrithisLoader.load;
+export const loadNatahgasaStock = natahgasaLoader.load;
+
 function acrithisLookupName(displayName: string): string {
-  // Wiki reports bundle quantities without "x" (e.g. "10,000 Kuva").
-  return displayName.replace(/^[\d,]+\s+(?:x\s+)?/i, "").trim() || displayName;
+  // Strip repeated bundle quantities (e.g. "5 X 20,000 Kuva") without touching "3 Day ...".
+  return displayName.replace(/^(?:[\d,]+\s+(?:x\s+)?(?!day\b))+/i, "").trim() || displayName;
 }
 
 export function resolveAcrithisItems(
@@ -119,20 +155,26 @@ export function resolveAcrithisItems(
 ): AcrithisResolvedItem[] {
   return items.map((name) => {
     const lookup = acrithisLookupName(name);
+    const cacheBase = /\s+cache$/i.test(lookup) ? lookup.replace(/\s+cache$/i, "").trim() : "";
     const isRivenMod = /\briven\s+mod\b/i.test(lookup);
     return {
       name,
       imageUrl: isRivenMod
         ? RIVEN_TEMPLATE_URL
-        : (resolveRewardIcon(lookup, itemDb) ?? resolveRewardIcon(name, itemDb) ?? ""),
+        : (resolveRewardIcon(lookup, itemDb) ??
+          resolveRewardIcon(name, itemDb) ??
+          (cacheBase ? resolveRewardIcon(cacheBase, itemDb) : null) ??
+          ""),
       uniqueName:
-        resolveRewardUniqueName(lookup, itemDb) ?? resolveRewardUniqueName(name, itemDb) ?? "",
+        resolveRewardUniqueName(lookup, itemDb) ??
+        resolveRewardUniqueName(name, itemDb) ??
+        (cacheBase ? resolveRewardUniqueName(cacheBase, itemDb) : null) ??
+        "",
     };
   });
 }
 
 export function resetAcrithisStockCacheForTest(): void {
-  _memoryDoc = null;
-  _memorySavedAt = 0;
-  _inFlight = null;
+  acrithisLoader.reset();
+  natahgasaLoader.reset();
 }

@@ -34,8 +34,9 @@
   import {
     isAcrithisStockReported,
     type AcrithisStockDoc,
+    type WeeklyWikiVendor,
   } from "../../../config/shared/acrithisStock.js";
-  import { loadAcrithisStock } from "../../lib/world/acrithisStock.js";
+  import { loadAcrithisStock, loadNatahgasaStock } from "../../lib/world/acrithisStock.js";
   import AcrithisStock from "./AcrithisStock.svelte";
   import IconButtonCard from "./IconButtonCard.svelte";
   import SyndicateStandingToday from "./SyndicateStandingToday.svelte";
@@ -118,8 +119,8 @@
     circuit?: CircuitChoice[] | undefined;
     /** Adversary vendor stock, rendered by the shared VendorRotations component. */
     vendor?: "coda" | "tenet" | undefined;
-    /** Weekly Acrithis stock, rendered by the shared AcrithisStock component. */
-    acrithis?: boolean | undefined;
+    /** Weekly wiki-reported vendor stock, rendered by the shared AcrithisStock component. */
+    wikiVendor?: WeeklyWikiVendor | undefined;
     /** 1999 calendar days, shown as day blocks when expanded. */
     calendar?: CalendarDay[] | undefined;
     badge?: string | undefined;
@@ -196,6 +197,8 @@
 
   let acrithisDoc = $state<AcrithisStockDoc | null>(null);
   let acrithisLoaded = $state(false);
+  let natahgasaDoc = $state<AcrithisStockDoc | null>(null);
+  let natahgasaLoaded = $state(false);
 
   // Search reads these names, so the list loads here, not only when the standing
   // strip is expanded; a collapsed Daily section would otherwise match nothing.
@@ -207,6 +210,13 @@
       })
       .finally(() => {
         acrithisLoaded = true;
+      });
+    void loadNatahgasaStock()
+      .then((loaded) => {
+        natahgasaDoc = loaded;
+      })
+      .finally(() => {
+        natahgasaLoaded = true;
       });
   });
 
@@ -256,23 +266,26 @@
           : task.id === "varzia" || task.id === "darvo"
             ? vendorStock[task.id]
             : [];
-      const acrithis = task.id === "acrithis";
-      const acrithisReported = acrithis && isAcrithisStockReported(acrithisDoc, nowMs);
+      const wikiVendor: WeeklyWikiVendor | undefined =
+        task.id === "acrithis" || task.id === "natahgasa" ? task.id : undefined;
+      const vendorDoc = wikiVendor === "natahgasa" ? natahgasaDoc : acrithisDoc;
+      const vendorLoaded = wikiVendor === "natahgasa" ? natahgasaLoaded : acrithisLoaded;
+      const vendorReported = wikiVendor ? isAcrithisStockReported(vendorDoc, nowMs) : false;
       return {
         ...row,
         custom: Boolean(task.label),
         retimeable: task.period === "daily" || task.period === "weekly",
         detail:
           live.detail ??
-          (acrithis && acrithisLoaded && !acrithisReported
-            ? t("world.acrithisNotReported")
+          (wikiVendor && vendorLoaded && !vendorReported
+            ? t("profile.unavailable")
             : autoDetail
               ? t(autoDetail.key, autoDetail.params)
               : undefined),
         lines: live.lines?.length ? live.lines : undefined,
         circuit: circuit.length > 0 ? circuit : undefined,
         vendor: VENDOR_ROWS[task.id],
-        acrithis: acrithis ? true : undefined,
+        wikiVendor,
         calendar: live.calendar?.length ? live.calendar : undefined,
         expiry: live.expiry,
         standing:
@@ -389,13 +402,15 @@
     if (row.vendor && vendorWeaponNames(row.vendor).some((n) => n.toLowerCase().includes(needle))) {
       return true;
     }
-    if (
-      row.acrithis &&
-      acrithisDoc &&
-      isAcrithisStockReported(acrithisDoc, nowMs) &&
-      acrithisDoc.items.some((item) => item.toLowerCase().includes(needle))
-    ) {
-      return true;
+    if (row.wikiVendor) {
+      const doc = row.wikiVendor === "natahgasa" ? natahgasaDoc : acrithisDoc;
+      if (
+        doc &&
+        isAcrithisStockReported(doc, nowMs) &&
+        doc.items.some((item) => item.toLowerCase().includes(needle))
+      ) {
+        return true;
+      }
     }
     return Boolean(
       row.calendar?.some((day) =>
@@ -594,7 +609,7 @@
                   >
                 {/if}
 
-                {#if row.lines || row.circuit || row.calendar || row.vendor || row.acrithis}
+                {#if row.lines || row.circuit || row.calendar || row.vendor || row.wikiVendor}
                   <button
                     class="dailies-icon"
                     title={expanded[row.id] ? $tr("dailies.collapse") : $tr("dailies.expand")}
@@ -688,9 +703,9 @@
                     <VendorRotations vendors={[row.vendor]} />
                   </div>
                 {/if}
-                {#if row.acrithis}
+                {#if row.wikiVendor}
                   <div class="dailies-vendorwrap">
-                    <AcrithisStock variant="row" />
+                    <AcrithisStock vendor={row.wikiVendor} variant="row" />
                   </div>
                 {/if}
                 {#if row.circuit}

@@ -297,6 +297,10 @@ export interface IpcInvokeMap {
     args: [force?: boolean];
     return: AcrithisStockResult;
   };
+  getNatahgasaStock: {
+    args: [force?: boolean];
+    return: AcrithisStockResult;
+  };
   getRelicDatabase: {
     args: [];
     return: RelicDatabase | null;

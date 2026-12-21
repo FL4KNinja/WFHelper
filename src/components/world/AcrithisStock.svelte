@@ -4,6 +4,7 @@
   import {
     isAcrithisStockReported,
     type AcrithisStockDoc,
+    type WeeklyWikiVendor,
   } from "../../../config/shared/acrithisStock.js";
   import { formatNamedDate } from "../../lib/dateFormat.js";
   import { nextWeeklyResetUtc, timeTo } from "../../lib/format.js";
@@ -13,20 +14,49 @@
   import { buildParsedItemFromDb } from "../../lib/parsedItemFromDb.js";
   import { relicGroupForUniqueName } from "../../lib/relic.js";
   import { clockStore } from "../../lib/timers.js";
-  import { loadAcrithisStock, resolveAcrithisItems } from "../../lib/world/acrithisStock.js";
+  import {
+    loadAcrithisStock,
+    loadNatahgasaStock,
+    resolveAcrithisItems,
+  } from "../../lib/world/acrithisStock.js";
   import { componentOwnership, itemDb } from "../../stores/data.js";
   import { activeItem, activeRelic } from "../../stores/modals.js";
   import { dateFormat } from "../../stores/preferences.js";
   import { relicDb } from "../../stores/relics.js";
   import IconButtonCard from "./IconButtonCard.svelte";
 
-  const ACRITHIS_WIKI_URL = "https://wiki.warframe.com/w/Acrithis/Current_Offerings";
+  const VENDOR_CONFIG: Readonly<
+    Record<
+      WeeklyWikiVendor,
+      {
+        wikiUrl: string;
+        load: (force?: boolean) => Promise<AcrithisStockDoc | null>;
+        notReportedHintKey: "world.acrithisNotReportedHint" | "world.natahgasaNotReportedHint";
+        logScope: string;
+      }
+    >
+  > = {
+    acrithis: {
+      wikiUrl: "https://wiki.warframe.com/w/Acrithis/Current_Offerings",
+      load: loadAcrithisStock,
+      notReportedHintKey: "world.acrithisNotReportedHint",
+      logScope: "AcrithisStock",
+    },
+    natahgasa: {
+      wikiUrl: "https://wiki.warframe.com/w/Natahgasa/Current_Offerings",
+      load: loadNatahgasaStock,
+      notReportedHintKey: "world.natahgasaNotReportedHint",
+      logScope: "NatahgasaStock",
+    },
+  };
 
   interface Props {
     variant?: "row" | "section";
+    vendor?: WeeklyWikiVendor;
   }
 
-  const { variant = "row" }: Props = $props();
+  const { variant = "row", vendor = "acrithis" }: Props = $props();
+  const config = $derived(VENDOR_CONFIG[vendor]);
 
   const clock = clockStore(60_000);
   let doc = $state<AcrithisStockDoc | null>(null);
@@ -43,10 +73,10 @@
   async function refresh(force = false): Promise<void> {
     loading = true;
     try {
-      const loaded = await loadAcrithisStock(force);
+      const loaded = await config.load(force);
       if (loaded) doc = loaded;
     } catch (e: unknown) {
-      log.warn("[AcrithisStock] refresh failed:", e);
+      log.warn(`[${config.logScope}] refresh failed:`, e);
     } finally {
       loading = false;
     }
@@ -69,7 +99,7 @@
   }
 
   function openWiki(): void {
-    send("open-external", ACRITHIS_WIKI_URL);
+    send("open-external", config.wikiUrl);
   }
 </script>
 
@@ -77,7 +107,9 @@
   class={variant === "section"
     ? "flex flex-col gap-2.5 py-1"
     : "flex flex-col gap-2 pb-2.5 pl-[2.05rem] pr-3 pt-1"}
-  data-acrithis-stock
+  data-acrithis-stock={vendor === "acrithis" ? "" : undefined}
+  data-natahgasa-stock={vendor === "natahgasa" ? "" : undefined}
+  data-vendor-stock={vendor}
 >
   {#if !doc && loading}
     <p class="m-0 text-xs text-text-muted">{$tr("common.loading")}</p>
@@ -87,12 +119,12 @@
       data-acrithis-not-reported
     >
       <div class="flex min-w-0 flex-col gap-0.5">
-        <span class="font-semibold">{$tr("world.acrithisNotReported")}</span>
-        <span class="text-text-secondary">{$tr("world.acrithisNotReportedHint")}</span>
+        <span class="font-semibold">{$tr("profile.unavailable")}</span>
+        <span class="text-text-secondary">{$tr(config.notReportedHintKey)}</span>
       </div>
       <div class="flex shrink-0 items-center gap-1.5">
         <button type="button" class="btn-secondary btn-sm" onclick={openWiki}>
-          {$tr("world.acrithisWikiLink")}
+          {$tr("common.wiki")}
         </button>
         <button
           type="button"
@@ -124,7 +156,7 @@
     >
       <span>
         {$tr("world.acrithisReportedOn", { date: observedLabel })}
-        · {$tr("world.acrithisResetsIn", { time: resetsInLabel })}
+        · {$tr("dailies.resetsIn", { time: resetsInLabel })}
       </span>
       <div class="flex items-center gap-2">
         <button
@@ -132,7 +164,7 @@
           class="cursor-pointer border-0 bg-transparent p-0 text-xs text-accent underline-offset-2 hover:underline"
           onclick={openWiki}
         >
-          {$tr("world.acrithisWikiLink")}
+          {$tr("common.wiki")}
         </button>
         <button
           type="button"

@@ -11,6 +11,7 @@
     "world.fissures",
     "world.fissureAlerts",
     "world.invasions",
+    "world.natahgasa",
     "world.acrithis",
     "world.darvo",
     "world.vendors",
@@ -61,7 +62,8 @@
       defaultSpan: 1,
       canPopout: true,
     },
-    { id: "world.acrithis", view: "world", labelKey: "world.acrithisStock", defaultSpan: 1 },
+    { id: "world.natahgasa", view: "world", labelKey: "dailies.task.natahgasa", defaultSpan: 1 },
+    { id: "world.acrithis", view: "world", labelKey: "dailies.task.acrithis", defaultSpan: 1 },
     { id: "world.darvo", view: "world", labelKey: "world.darvosDeal", defaultSpan: 1 },
     { id: "world.vendors", view: "world", labelKey: "world.vendorRotations", defaultSpan: 1 },
     { id: "world.nightwaveShop", view: "world", labelKey: "world.nightwaveShop", defaultSpan: 1 },
@@ -404,6 +406,7 @@
     "world.fissures",
     "world.fissureAlerts",
     ...(invasions.length > 0 ? ["world.invasions"] : []),
+    "world.natahgasa",
     "world.acrithis",
     ...(darvoDeals.length > 0 ? ["world.darvo"] : []),
     "world.vendors",
@@ -735,10 +738,20 @@
             </CollapsibleSection>
           </div>
         {/if}
+      {:else if sectionId === "world.natahgasa"}
+        <div class="world-section">
+          <CollapsibleSection
+            title={$tr("dailies.task.natahgasa")}
+            collapsed={collapsed.natahgasa}
+            onToggle={() => toggleSection("natahgasa")}
+          >
+            <AcrithisStock vendor="natahgasa" variant="section" />
+          </CollapsibleSection>
+        </div>
       {:else if sectionId === "world.acrithis"}
         <div class="world-section">
           <CollapsibleSection
-            title={$tr("world.acrithisStock")}
+            title={$tr("dailies.task.acrithis")}
             collapsed={collapsed.acrithis}
             onToggle={() => toggleSection("acrithis")}
           >

@@ -111,7 +111,7 @@
         <ThemedInput
           type="search"
           bind:value={searchQuery}
-          placeholder={$tr("analysis.topTraded.searchPlaceholder")}
+          placeholder={$tr("orderModal.searchItemsPlaceholder")}
           disabled={loading || rows.length === 0}
           className="w-full !py-1 !text-xs"
         />

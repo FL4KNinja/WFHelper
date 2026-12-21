@@ -4,6 +4,7 @@ import {
   currentWeeklyResetStartUtcMs,
   isAcrithisStockReported,
   parseAcrithisOfferingsWikitext,
+  parseNatahgasaOfferingsWikitext,
   parseUtcCalendarDateMs,
 } from "../../../../config/shared/acrithisStock.js";
 import {
@@ -131,5 +132,79 @@ describe("acrithisStock shared parser", () => {
     });
     expect(riven.name).toBe("Pistol Riven Mod");
     expect(riven.imageUrl).toContain("RivenTemplate.png");
+  });
+
+  it("parses Natahgasa/Current_Offerings wikitext and checks weekly staleness", () => {
+    const natahgasaWikitext = `<!-- Valid item names for NatahgasaItem1–9 below:
+Veiled Riven Cipher
+{{#vardefine:NatahgasaObserved|January 1, 2020}}
+{{#vardefine:NatahgasaItem1|Commented Out}}
+-->{{#vardefine:NatahgasaObserved|December 18, 2026}}<!--
+-->{{#vardefine:NatahgasaItem1|Veiled Riven Cipher}}<!--
+-->{{#vardefine:NatahgasaItem2|Riven Splicer}}<!--
+-->{{#vardefine:NatahgasaItem3|Omni Forma}}<!--
+-->{{#vardefine:NatahgasaItem4|3 Day Mod Drop Chance Booster}}<!--
+-->{{#vardefine:NatahgasaItem5|Archgun Arcane Adapter}}<!--
+-->{{#vardefine:NatahgasaItem6|Tauforged Amber Archon Shard}}<!--
+-->{{#vardefine:NatahgasaItem7|Topaz Archon Shard}}<!--
+-->{{#vardefine:NatahgasaItem8|5 X Vosfor Cache}}<!--
+-->{{#vardefine:NatahgasaItem9|5 X 20,000 Kuva}}<!--
+--><noinclude>Reported</noinclude>`;
+
+    const doc = parseNatahgasaOfferingsWikitext(natahgasaWikitext, 4321);
+    expect(doc).toEqual({
+      observedRaw: "December 18, 2026",
+      observedUtcMs: Date.UTC(2026, 11, 18),
+      items: [
+        "Veiled Riven Cipher",
+        "Riven Splicer",
+        "Omni Forma",
+        "3 Day Mod Drop Chance Booster",
+        "Archgun Arcane Adapter",
+        "Tauforged Amber Archon Shard",
+        "Topaz Archon Shard",
+        "5 X Vosfor Cache",
+        "5 X 20,000 Kuva",
+      ],
+      fetchedAt: 4321,
+    });
+    expect(isAcrithisStockReported(doc, Date.UTC(2026, 11, 20, 23, 59, 59))).toBe(true);
+    expect(isAcrithisStockReported(doc, Date.UTC(2026, 11, 21, 0, 0, 0))).toBe(false);
+  });
+
+  it("resolves Natahgasa bundle strings without stripping 3 Day boosters", () => {
+    const db: Record<string, ItemDbEntry> = {
+      ...SAMPLE_DB,
+      "/Lotus/Types/Items/MiscItems/Vosfor": {
+        name: "Vosfor",
+        imageUrl: "https://example.com/vosfor.png",
+      },
+      "/Lotus/Types/Boosters/ModDropChanceBooster": {
+        name: "3 Day Mod Drop Chance Booster",
+        imageUrl: "https://example.com/booster.png",
+      },
+    };
+    expect(
+      resolveAcrithisItems(
+        ["5 X 20,000 Kuva", "5 X Vosfor Cache", "3 Day Mod Drop Chance Booster"],
+        db,
+      ),
+    ).toEqual([
+      {
+        name: "5 X 20,000 Kuva",
+        imageUrl: "https://example.com/kuva.png",
+        uniqueName: "/Lotus/Types/Items/MiscItems/Kuva",
+      },
+      {
+        name: "5 X Vosfor Cache",
+        imageUrl: "https://example.com/vosfor.png",
+        uniqueName: "/Lotus/Types/Items/MiscItems/Vosfor",
+      },
+      {
+        name: "3 Day Mod Drop Chance Booster",
+        imageUrl: "https://example.com/booster.png",
+        uniqueName: "/Lotus/Types/Boosters/ModDropChanceBooster",
+      },
+    ]);
   });
 });

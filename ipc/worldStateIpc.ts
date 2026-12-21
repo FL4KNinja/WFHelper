@@ -22,6 +22,7 @@ import {
 import {
   isAcrithisStockReported,
   parseAcrithisOfferingsWikitext,
+  parseNatahgasaOfferingsWikitext,
   type AcrithisStockDoc,
   type AcrithisStockResult,
 } from "../config/shared/acrithisStock";
@@ -30,6 +31,7 @@ import {
   NOTIFICATION_SOUND_PLAY,
   NOTIFICATION_TEST,
   WORLD_GET_ACRITHIS_STOCK,
+  WORLD_GET_NATAHGASA_STOCK,
   WORLD_STATE_FETCH_ERROR,
 } from "../config/shared/ipcChannels";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
@@ -49,6 +51,9 @@ const WORLD_STATE_TTL_MS = 90_000;
 const ACRITHIS_RAW_URL = "https://wiki.warframe.com/w/Acrithis/Current_Offerings?action=raw";
 const ACRITHIS_API_URL =
   "https://wiki.warframe.com/api.php?action=query&titles=Acrithis/Current_Offerings&prop=revisions&rvprop=content&format=json";
+const NATAHGASA_RAW_URL = "https://wiki.warframe.com/w/Natahgasa/Current_Offerings?action=raw";
+const NATAHGASA_API_URL =
+  "https://wiki.warframe.com/api.php?action=query&prop=revisions&rvprop=content&format=json&titles=Natahgasa/Current_Offerings";
 // A spoofed browser user agent triggers Cloudflare's JS challenge on wiki.warframe.com.
 const ACRITHIS_USER_AGENT = "WFHelper/1.0 (+https://wfhelper.com)";
 const ACRITHIS_FETCH_TIMEOUT_MS = 10_000;
@@ -58,9 +63,6 @@ const ACRITHIS_STALE_CACHE_TTL_MS = 5 * 60 * 1000;
 let _worldStateCache: unknown = null;
 let _worldStateCacheTime = 0;
 let _worldStateFetch: Promise<unknown> | null = null;
-let _acrithisCache: AcrithisStockDoc | null = null;
-let _acrithisCacheTime = 0;
-let _acrithisFetch: Promise<AcrithisStockResult> | null = null;
 let _registered = false;
 let _startupSeedTimer: ReturnType<typeof setTimeout> | null = null;
 let _preCycleInterval: ReturnType<typeof setInterval> | null = null;
@@ -981,50 +983,98 @@ async function fetchTextWithTimeout(url: string): Promise<string | null> {
   }
 }
 
-async function fetchAcrithisStockFromWiki(): Promise<AcrithisStockResult> {
-  if (_acrithisFetch) return _acrithisFetch;
+interface WikiVendorFetcher {
+  get: (force: boolean) => Promise<AcrithisStockResult>;
+  reset: () => void;
+}
 
-  const task = (async (): Promise<AcrithisStockResult> => {
-    const now = Date.now();
-    const rawText = await fetchTextWithTimeout(ACRITHIS_RAW_URL);
-    let doc = rawText ? parseAcrithisOfferingsWikitext(rawText, now) : null;
+function createWikiVendorFetcher(config: {
+  rawUrl: string;
+  apiUrl: string;
+  parse: (wikitext: string, fetchedAt?: number) => AcrithisStockDoc | null;
+}): WikiVendorFetcher {
+  let cache: AcrithisStockDoc | null = null;
+  let cacheTime = 0;
+  let inFlight: Promise<AcrithisStockResult> | null = null;
 
-    if (!doc) {
-      const apiText = await fetchTextWithTimeout(ACRITHIS_API_URL);
-      if (apiText) {
-        try {
-          const parsed = JSON.parse(apiText) as {
-            query?: { pages?: Record<string, { revisions?: Array<{ "*"?: string }> }> };
-          };
-          const pages = parsed.query?.pages;
-          const firstPage = pages ? Object.values(pages)[0] : undefined;
-          const wikitext = firstPage?.revisions?.[0]?.["*"];
-          if (typeof wikitext === "string") {
-            doc = parseAcrithisOfferingsWikitext(wikitext, now);
+  async function fetchFromWiki(): Promise<AcrithisStockResult> {
+    if (inFlight) return inFlight;
+
+    const task = (async (): Promise<AcrithisStockResult> => {
+      const now = Date.now();
+      const rawText = await fetchTextWithTimeout(config.rawUrl);
+      let doc = rawText ? config.parse(rawText, now) : null;
+
+      if (!doc) {
+        const apiText = await fetchTextWithTimeout(config.apiUrl);
+        if (apiText) {
+          try {
+            const parsed = JSON.parse(apiText) as {
+              query?: { pages?: Record<string, { revisions?: Array<{ "*"?: string }> }> };
+            };
+            const pages = parsed.query?.pages;
+            const firstPage = pages ? Object.values(pages)[0] : undefined;
+            const wikitext = firstPage?.revisions?.[0]?.["*"];
+            if (typeof wikitext === "string") {
+              doc = config.parse(wikitext, now);
+            }
+          } catch {
+            doc = null;
           }
-        } catch {
-          doc = null;
         }
       }
-    }
 
-    if (doc) {
-      _acrithisCache = doc;
-      _acrithisCacheTime = Date.now();
-      return { ok: true, doc };
-    }
+      if (doc) {
+        cache = doc;
+        cacheTime = Date.now();
+        return { ok: true, doc };
+      }
 
-    if (_acrithisCache) {
-      return { ok: true, doc: _acrithisCache };
-    }
-    return { ok: false, error: "fetch_failed" };
-  })();
+      if (cache) {
+        return { ok: true, doc: cache };
+      }
+      return { ok: false, error: "fetch_failed" };
+    })();
 
-  _acrithisFetch = task.finally(() => {
-    _acrithisFetch = null;
-  });
-  return _acrithisFetch;
+    inFlight = task.finally(() => {
+      inFlight = null;
+    });
+    return inFlight;
+  }
+
+  async function get(force: boolean): Promise<AcrithisStockResult> {
+    const now = Date.now();
+    if (!force && cache) {
+      const ttl = isAcrithisStockReported(cache, now)
+        ? ACRITHIS_CACHE_TTL_MS
+        : ACRITHIS_STALE_CACHE_TTL_MS;
+      if (now - cacheTime < ttl) {
+        return { ok: true, doc: cache };
+      }
+    }
+    return fetchFromWiki();
+  }
+
+  function reset(): void {
+    cache = null;
+    cacheTime = 0;
+    inFlight = null;
+  }
+
+  return { get, reset };
 }
+
+const acrithisFetcher = createWikiVendorFetcher({
+  rawUrl: ACRITHIS_RAW_URL,
+  apiUrl: ACRITHIS_API_URL,
+  parse: parseAcrithisOfferingsWikitext,
+});
+
+const natahgasaFetcher = createWikiVendorFetcher({
+  rawUrl: NATAHGASA_RAW_URL,
+  apiUrl: NATAHGASA_API_URL,
+  parse: parseNatahgasaOfferingsWikitext,
+});
 
 function resetForTest(): void {
   clearRegisteredTimers();
@@ -1032,9 +1082,8 @@ function resetForTest(): void {
   _worldStateCache = null;
   _worldStateCacheTime = 0;
   _worldStateFetch = null;
-  _acrithisCache = null;
-  _acrithisCacheTime = 0;
-  _acrithisFetch = null;
+  acrithisFetcher.reset();
+  natahgasaFetcher.reset();
   _worldNotificationSnapshot = null;
   _bountyAlertMemory = createBountyAlertMemory();
   _cyclePreNotified.clear();
@@ -1119,17 +1168,14 @@ function register(
     WORLD_GET_ACRITHIS_STOCK,
     async (event: unknown, force?: unknown): Promise<AcrithisStockResult> => {
       assertAuthorizedSender(assertMainRendererSender, event as never, WORLD_GET_ACRITHIS_STOCK);
-      const shouldForce = force === true;
-      const now = Date.now();
-      if (!shouldForce && _acrithisCache) {
-        const ttl = isAcrithisStockReported(_acrithisCache, now)
-          ? ACRITHIS_CACHE_TTL_MS
-          : ACRITHIS_STALE_CACHE_TTL_MS;
-        if (now - _acrithisCacheTime < ttl) {
-          return { ok: true, doc: _acrithisCache };
-        }
-      }
-      return fetchAcrithisStockFromWiki();
+      return acrithisFetcher.get(force === true);
+    },
+  );
+  ipc.handle(
+    WORLD_GET_NATAHGASA_STOCK,
+    async (event: unknown, force?: unknown): Promise<AcrithisStockResult> => {
+      assertAuthorizedSender(assertMainRendererSender, event as never, WORLD_GET_NATAHGASA_STOCK);
+      return natahgasaFetcher.get(force === true);
     },
   );
   _registered = true;
