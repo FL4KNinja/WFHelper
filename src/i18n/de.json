@@ -1077,6 +1077,7 @@
   "settings.webhookDiscord": "Discord-Webhook",
   "settings.webhookGeneric": "Eigener Webhook",
   "settings.webhookUrlPlaceholder": "https://...",
+  "settings.webhookSourceOverridePlaceholder": "Optionale Discord-Kanal-URL (Standard: Haupt-Webhook)",
   "settings.webhookTest": "Test senden",
   "settings.webhookClear": "Webhook löschen",
   "settings.webhookSaved": "Webhook gespeichert",
