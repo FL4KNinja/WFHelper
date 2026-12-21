@@ -25,7 +25,7 @@ describe("NAVIGATION_SECTIONS", () => {
   it("covers every sidebar view and expected subtab shapes", () => {
     expect(NAVIGATION_SECTIONS.map((s) => s.view)).toEqual([...SIDEBAR_VIEW_ORDER]);
     expect(subtabsForView("dashboard")).toEqual([]);
-    expect(subtabsForView("analytics")).toEqual([]);
+    expect(subtabsForView("analytics").map((s) => s.key)).toEqual(["general", "baroMods"]);
     expect(subtabsForView("wiki")).toEqual([]);
     expect(subtabsForView("relics").some((s) => s.key === "Neo")).toBe(true);
     expect(subtabsForView("market").some((s) => s.key === "browse")).toBe(true);

@@ -67,7 +67,10 @@ const SUBTABS_BY_VIEW: Record<SidebarViewName, readonly NavigationSubtabDef[]> =
     { key: "browse", labelKey: "market.tab.browse" },
     { key: "alerts", labelKey: "common.alerts" },
   ],
-  analytics: [],
+  analytics: [
+    { key: "general", labelKey: "settings.tabGeneral" },
+    { key: "baroMods", labelKey: "analysis.baroMods.tab" },
+  ],
   relics: [
     { key: "all", labelKey: "common.all" },
     { key: "Lith", labelKey: "relics.tier.lith" },

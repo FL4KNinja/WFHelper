@@ -86,8 +86,10 @@
   import { log } from "../lib/log.js";
   import EditLayoutBar from "../components/layout/EditLayoutBar.svelte";
   import LayoutGrid from "../components/layout/LayoutGrid.svelte";
+  import HeaderTabs from "../components/HeaderTabs.svelte";
   import ThemedButton from "../components/ThemedButton.svelte";
   import ThemedPanel from "../components/ThemedPanel.svelte";
+  import AnalysisBaroMods from "../components/analysis/AnalysisBaroMods.svelte";
   import AnalysisCategoryEditor from "../components/analysis/AnalysisCategoryEditor.svelte";
   import AnalysisDateRange from "../components/analysis/AnalysisDateRange.svelte";
   import AnalysisImportDialog from "../components/analysis/AnalysisImportDialog.svelte";
@@ -108,7 +110,8 @@
   import { relicDb } from "../stores/relics.js";
   import { relicGroupForUniqueName } from "../lib/relic/relicInventory.js";
   import { buildParsedItemFromDb } from "../lib/parsedItemFromDb.js";
-  import { persistedBoolean } from "../lib/persistence.js";
+  import { persistedBoolean, persistedString } from "../lib/persistence.js";
+  import { pendingSubtabNavigation } from "../stores/navigationHotkeys.js";
   import { priceCacheRevision } from "../stores/pricing.js";
   import { getCachedMedian } from "../stores/hydration/hydrationCacheHelpers.js";
   import {
@@ -151,6 +154,30 @@
     createAnalyticsItemResolver,
     type AnalyticsItemLink,
   } from "../lib/stats/analyticsItemLink.js";
+
+  const ANALYTICS_TABS = ["general", "baroMods"] as const;
+  type AnalyticsTab = (typeof ANALYTICS_TABS)[number];
+  const analyticsTab = persistedString("analytics-tab", ANALYTICS_TABS, "general");
+
+  let tabOptions = $derived([
+    { key: "general", label: $tr("settings.tabGeneral") },
+    { key: "baroMods", label: $tr("analysis.baroMods.tab") },
+  ]);
+
+  function setAnalyticsTab(key: string): void {
+    const next: AnalyticsTab = ANALYTICS_TABS.includes(key as AnalyticsTab)
+      ? (key as AnalyticsTab)
+      : "general";
+    analyticsTab.set(next);
+  }
+
+  $effect(() => {
+    const pending = $pendingSubtabNavigation;
+    if (pending?.view === "analytics") {
+      pendingSubtabNavigation.set(null);
+      setAnalyticsTab(pending.subtab);
+    }
+  });
 
   const TABLE_PAGE_SIZE = 50;
   // Analytics read the whole range through the paged query; the cap keeps a huge
@@ -595,29 +622,39 @@
 <section class="view active" data-analysis-view>
   <div class="view-header">
     <h2>{$tr("analysis.title")}</h2>
-    <div class="ml-auto flex flex-wrap items-center gap-2" data-analysis-actions>
-      <span data-analysis-import>
-        <ThemedButton disabled={!ledgerReady || importBusy} onClick={startImport}>
-          {$tr("analysis.import")}
+    {#if $analyticsTab === "general"}
+      <div class="ml-auto flex flex-wrap items-center gap-2" data-analysis-actions>
+        <span data-analysis-import>
+          <ThemedButton disabled={!ledgerReady || importBusy} onClick={startImport}>
+            {$tr("analysis.import")}
+          </ThemedButton>
+        </span>
+        <label
+          class="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-text-muted"
+        >
+          <input type="checkbox" bind:checked={$includePartners} />
+          {$tr("analysis.includePartners")}
+        </label>
+        <ThemedButton disabled={!ledgerReady} onClick={() => void exportLedger("csv")}>
+          {$tr("analysis.exportCsv")}
         </ThemedButton>
-      </span>
-      <label
-        class="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-text-muted"
-      >
-        <input type="checkbox" bind:checked={$includePartners} />
-        {$tr("analysis.includePartners")}
-      </label>
-      <ThemedButton disabled={!ledgerReady} onClick={() => void exportLedger("csv")}>
-        {$tr("analysis.exportCsv")}
-      </ThemedButton>
-      <ThemedButton disabled={!ledgerReady} onClick={() => void exportLedger("json")}>
-        {$tr("analysis.exportJson")}
-      </ThemedButton>
-      <EditLayoutBar view="analytics" />
-    </div>
+        <ThemedButton disabled={!ledgerReady} onClick={() => void exportLedger("json")}>
+          {$tr("analysis.exportJson")}
+        </ThemedButton>
+        <EditLayoutBar view="analytics" />
+      </div>
+    {/if}
   </div>
 
-  {#if !ledgerReady}
+  <div class="mb-2 flex items-end border-b border-border-subtle">
+    <HeaderTabs options={tabOptions} activeKey={$analyticsTab} onSelect={setAnalyticsTab} />
+  </div>
+
+  {#if $analyticsTab === "baroMods"}
+    <div class="@container flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-1">
+      <AnalysisBaroMods />
+    </div>
+  {:else if !ledgerReady}
     <div class="empty-state" data-analysis-unavailable>
       <p>{$tr("analysis.unavailable")}</p>
     </div>
