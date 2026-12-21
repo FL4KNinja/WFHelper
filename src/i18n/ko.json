@@ -2297,6 +2297,8 @@
   "analysis.topTraded.perDay": "{count}/일",
   "analysis.topTraded.value": "추정 가치",
   "analysis.topTraded.title": "warframe.market 인기 아이템 (최근 7일)",
+  "analysis.topTraded.searchPlaceholder": "아이템 검색...",
+  "analysis.topTraded.noMatches": "일치하는 아이템이 없습니다.",
   "analysis.flowDetail": "{label}: +{in} / -{out}, 순 {net}",
   "analysis.lastDays": "최근 {count}일",
   "analysis.netByMonth": "월별 플래티넘 순수익",

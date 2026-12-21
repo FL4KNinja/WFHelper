@@ -2475,6 +2475,8 @@
   "analysis.topTraded.perDay": "{count}/day",
   "analysis.topTraded.value": "Estimated value",
   "analysis.topTraded.title": "Top warframe.market items (last 7 days)",
+  "analysis.topTraded.searchPlaceholder": "Search items...",
+  "analysis.topTraded.noMatches": "No matching items.",
   "analysis.flowDetail": "{label}: +{in} / -{out}, net {net}",
   "analysis.lastDays": "Last {count} days",
   "analysis.netByMonth": "Net platinum by month",
