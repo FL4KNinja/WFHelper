@@ -196,7 +196,7 @@
                   onchange={(e) =>
                     updateSubtab(row.id, (e.currentTarget as HTMLSelectElement).value)}
                 >
-                  <option value="">{$tr("settings.hotkeysDefaultSubtab")}</option>
+                  <option value="">{$tr("common.default")}</option>
                   {#each subtabs as subtab (subtab.key)}
                     <option value={subtab.key}>{$tr(subtab.labelKey)}</option>
                   {/each}
