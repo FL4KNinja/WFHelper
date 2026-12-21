@@ -86,6 +86,7 @@ const tracker = createRunTracker<ArenaEndoParsedRun, ArenaEndoRunEndReason, Aren
   sameTarget: (a, b) => a.node === b.node,
   richness: (record) => (record.role === "HOST" ? 2 : 0) + (record.spawns ? 1 : 0),
   adoptAnnotations(winner, loser) {
+    if (!winner.endoStyle && loser.endoStyle) winner.endoStyle = loser.endoStyle;
     if (!loser.ocr) return;
     const next = { ...(winner.ocr ?? {}) };
     if (next.endoTotal === undefined && loser.ocr.endoTotal !== undefined) {
@@ -149,6 +150,11 @@ export function setArenaEndoAnnotations(
     }
     if (Object.keys(next).length > 0) run.ocr = next;
     else delete run.ocr;
+    if ("endoStyle" in patch) {
+      const trimmed = patch.endoStyle?.trim();
+      if (!trimmed) delete run.endoStyle;
+      else run.endoStyle = trimmed;
+    }
   });
 }
 

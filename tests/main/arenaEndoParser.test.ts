@@ -38,6 +38,7 @@ describe("createArenaEndoParser", () => {
       "328.892 Game [Info]: /Lotus/Upgrades/CosmeticEnhancers/Offensive/LongGunSpeedOnCrit",
       "332.695 Game [Info]: BenchPress\uE000 loadout loader finished.",
       "332.760 Sys [Info]: ===[ Game successfully connected to: /Lotus/Levels/KelaArenas/OceanArena.level ]===",
+      "339.000 Game [Info]: OnStateStarted, mission type=MT_ARENA",
       "340.220 Script [Info]: PveDeathMatch.lua: ScopeDebug: Show from PveDeathMatch",
       "340.500 Script [Info]: Notifications.lua: Notifications: Found unknown booster type: /Lotus/Types/Boosters/ModDropChanceBooster",
       // Wave 1: 8 champs (REIN)
@@ -82,7 +83,8 @@ describe("createArenaEndoParser", () => {
     expect(run.mode).toBe("REIN");
     expect(run.outcome).toBe("SUCCEEDED");
     expect(run.boosterDetectedLocal).toBe(true);
-    expect(run.firstEndoIconSec).toBeCloseTo(11.24, 2);
+    expect(run.durationSec).toBeCloseTo(365.15 - 340.22, 2);
+    expect(run.firstEndoIconSec).toBeCloseTo(344.0 - 339.0, 2);
     expect(run.players).toEqual(["BenchPress"]);
     expect(run.loadoutAudit).toEqual({
       despoilCount: 1,
@@ -93,7 +95,7 @@ describe("createArenaEndoParser", () => {
       hasReave: false,
       glaxionViralOnly: true,
       arcaneAcceleration: true,
-      warnings: ["Missing Tenacious Bond", "Missing Bite"],
+      warnings: [],
     });
     expect(run.spawns?.totalChamps).toBe(13);
     expect(run.spawns?.zuraCount).toBe(1);
@@ -113,7 +115,7 @@ describe("createArenaEndoParser", () => {
     });
     expect(run.deaths).toEqual([
       {
-        tsSec: expect.closeTo(23.24, 2),
+        tsSec: expect.closeTo(356.0 - 339.0, 2),
         victim: "BenchPress",
         damage: 550,
         maxDamage: 900,
@@ -129,6 +131,8 @@ describe("createArenaEndoParser", () => {
       "1173.150 Sys [Info]: RegionMgrImpl::SetLevel /Lotus/Levels/KelaArenas/OceanArena.level",
       "1177.253 Script [Info]: PveDeathMatch.lua: ScopeDebug: Hide from PveDeathMatch",
       "1177.591 Sys [Info]: ===[ Game successfully connected to: /Lotus/Levels/KelaArenas/OceanArena.level ]===",
+      "1177.700 Net [Info]: AddPlayerToSession(BenchPress\uE000,mm=111,private=0,teamId=0)",
+      "1177.800 Net [Info]: AddPlayerToSession(SquadMate\uE000,mm=222,private=0,teamId=0)",
       "1184.079 Script [Info]: PveDeathMatch.lua: ScopeDebug: Show from PveDeathMatch",
       "1190.000 Game [Info]: BenchPress\uE000 was killed by 1,200 / 2,000 damage from a Executioner Gorth using a TankRocketLauncher",
       "1213.040 Script [Info]: EndOfMatch.lua: Initialize",
@@ -142,6 +146,8 @@ describe("createArenaEndoParser", () => {
     expect(run.role).toBe("CLIENT");
     expect(run.mode).toBe("UNKNOWN");
     expect(run.outcome).toBe("ABORTED");
+    expect(run.players).toEqual(["BenchPress", "SquadMate"]);
+    expect(run.durationSec).toBeCloseTo(1213.04 - 1184.079, 3);
     expect(run.spawns).toBeUndefined();
     expect(run.loadoutAudit).toBeUndefined();
     expect(run.deaths[0]).toMatchObject({

@@ -24,6 +24,7 @@ import {
 import { withScope } from "../services/logger";
 
 const MAX_ENDO = 1_000_000;
+const MAX_ENDO_STYLE_LEN = 48;
 const VALID_MODIFIERS = new Set<string>([...ARENA_ENDO_MODIFIERS, "UNKNOWN"]);
 
 function register(): void {
@@ -88,6 +89,17 @@ function register(): void {
           patch.modifier = null;
         } else if (typeof value === "string" && VALID_MODIFIERS.has(value)) {
           patch.modifier = value as ArenaEndoModifier;
+        } else {
+          return null;
+        }
+      }
+
+      if ("endoStyle" in record) {
+        const value = record.endoStyle;
+        if (value === null) {
+          patch.endoStyle = null;
+        } else if (typeof value === "string" && value.trim().length <= MAX_ENDO_STYLE_LEN) {
+          patch.endoStyle = value.trim() || null;
         } else {
           return null;
         }

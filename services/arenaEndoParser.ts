@@ -30,6 +30,8 @@ const ENDO_ICON_MARKER =
   "/Lotus/Interface/Icons/StoreIcons/Currency/EndoIconRenderLarge.png) Found 1 items";
 
 const PENDING_NODE_RE = /(?:"name":"SolNode183_Hard"|Pending mission:\s*SolNode183_Hard)/;
+const STATE_STARTED_ARENA_RE = /Game \[Info\]: OnStateStarted, mission type=MT_ARENA/;
+const ADD_PLAYER_RE = /Net \[Info\]: AddPlayerToSession\(([^,]+),/;
 const LOADOUT_LOADED_RE = /Game \[Info\]: (.+?) loadout loader finished/;
 const CONTEXT_ASSET_RE = /Game \[Info\]: (\/Lotus\/\S+)/;
 const DEATH_RE =
@@ -110,6 +112,7 @@ interface RunState {
   node: string;
   setLevelSec: number;
   connectedSec: number | null;
+  stateStartedSec: number | null;
   introEndSec: number | null;
   roundOverSec: number | null;
   abortSec: number | null;
@@ -152,8 +155,6 @@ function buildLoadoutAudit(paths: readonly string[]): ArenaEndoLoadoutAudit {
   const hasGlaxion = hasAny("CrpFreezeRayVandalRifle");
   const hasCaustic = hasAny("CorrosiveFireRateRifleMod");
   const arcaneAcceleration = hasAny("LongGunSpeedOnCrit");
-  const hasTenaciousBond = hasAny("TenaciousPartner");
-  const hasBite = hasAny("KubrowCritMod");
 
   const warnings: string[] = [];
   if (hasNekros && despoilCount === 0) {
@@ -161,12 +162,6 @@ function buildLoadoutAudit(paths: readonly string[]): ArenaEndoLoadoutAudit {
   }
   if (hasKhora && !pilferingDome) {
     warnings.push("Missing Pilfering Strangledome (KhoraCageAugmentCard)");
-  }
-  if (hasKhora && !hasTenaciousBond) {
-    warnings.push("Missing Tenacious Bond");
-  }
-  if (hasKhora && !hasBite) {
-    warnings.push("Missing Bite");
   }
 
   return {
@@ -330,6 +325,7 @@ export function createArenaEndoParser(): ArenaEndoParser {
       node: NODE_ID,
       setLevelSec: ts,
       connectedSec: null,
+      stateStartedSec: null,
       introEndSec: null,
       roundOverSec: null,
       abortSec: null,
@@ -420,6 +416,12 @@ export function createArenaEndoParser(): ArenaEndoParser {
       }
     }
 
+    if (r.stateStartedSec === null && ts > 0 && STATE_STARTED_ARENA_RE.test(line)) {
+      r.stateStartedSec = ts;
+      r.eventCount += 1;
+      return null;
+    }
+
     if (line.includes(SCOPE_SHOW_MARKER)) {
       r.introEndSec = ts;
       r.eventCount += 1;
@@ -462,8 +464,15 @@ export function createArenaEndoParser(): ArenaEndoParser {
     }
 
     if (r.firstEndoIconSec === null && line.includes(ENDO_ICON_MARKER)) {
-      const origin = r.connectedSec ?? r.setLevelSec;
+      const origin = r.stateStartedSec ?? r.connectedSec ?? r.setLevelSec;
       r.firstEndoIconSec = Math.max(0, ts - origin);
+      return null;
+    }
+
+    if (line.includes("AddPlayerToSession(")) {
+      const m = line.match(ADD_PLAYER_RE);
+      const name = m ? stripPlatformGlyphs(m[1]) : "";
+      if (name && !r.players.includes(name)) r.players.push(name);
       return null;
     }
 
@@ -520,7 +529,7 @@ export function createArenaEndoParser(): ArenaEndoParser {
     if (line.includes("was killed by")) {
       const m = line.match(DEATH_RE);
       if (m) {
-        const origin = r.connectedSec ?? r.setLevelSec;
+        const origin = r.stateStartedSec ?? r.connectedSec ?? r.setLevelSec;
         r.deaths.push({
           tsSec: Math.max(0, ts - origin),
           victim: stripPlatformGlyphs(m[1]),
@@ -541,9 +550,10 @@ export function createArenaEndoParser(): ArenaEndoParser {
     const r = run;
     run = null;
 
-    const t0 = r.connectedSec ?? r.setLevelSec;
+    const t0 = r.stateStartedSec ?? r.connectedSec ?? r.setLevelSec;
+    const durationStart = r.introEndSec ?? r.stateStartedSec ?? r.connectedSec ?? r.setLevelSec;
     const endSec = r.roundOverSec ?? r.abortSec ?? r.eomInitSec ?? r.runEndSec ?? r.lastActivitySec;
-    const durationSec = Math.max(0, endSec - t0);
+    const durationSec = Math.max(0, endSec - durationStart);
     const outcome: ArenaEndoOutcome = r.missionSucceeded ? "SUCCEEDED" : "ABORTED";
 
     let loadoutAudit: ArenaEndoLoadoutAudit | undefined;

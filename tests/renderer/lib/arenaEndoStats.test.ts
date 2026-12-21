@@ -55,7 +55,7 @@ function makeRun(id: string, overrides: Partial<ArenaEndoRunRecord> = {}): Arena
 
 describe("arenaEndoStats", () => {
   it("computes strat tags and bucket keys", () => {
-    expect(arenaEndoStratTag(makeRun("1"))).toBe("prisma-skana");
+    expect(arenaEndoStratTag(makeRun("1"))).toBe("Prisma Skana");
     expect(
       arenaEndoStratTag(
         makeRun("2", {
@@ -65,7 +65,7 @@ describe("arenaEndoStats", () => {
           },
         }),
       ),
-    ).toBe("reave");
+    ).toBe("Reave Khora");
     expect(
       arenaEndoStratTag(
         makeRun("3", {
@@ -76,8 +76,12 @@ describe("arenaEndoStats", () => {
           },
         }),
       ),
-    ).toBe("akarius-ripkas");
-    expect(arenaEndoBucketKey(makeRun("1"))).toBe("REIN|32|3|prisma-skana");
+    ).toBe("Akarius + Ripkas");
+    expect(arenaEndoStratTag(makeRun("4", { endoStyle: "Ripkas Duo" }))).toBe("Ripkas Duo");
+    expect(arenaEndoBucketKey(makeRun("1"))).toBe("REIN|32|3|prisma skana");
+    expect(arenaEndoBucketKey(makeRun("5", { endoStyle: "Reave Khora" }))).toBe(
+      "REIN|32|3|reave khora",
+    );
   });
 
   it("benchmarks completed runs against rolling median in the same bucket", () => {
@@ -91,7 +95,7 @@ describe("arenaEndoStats", () => {
 
     const bench = arenaEndoBenchmark(r3, [r1, r2, r3, otherBucket]);
     expect(bench).toEqual({
-      bucketKey: "REIN|32|3|prisma-skana",
+      bucketKey: "REIN|32|3|prisma skana",
       sampleSize: 3,
       medianEndo: 3500,
       deltaPct: 20,

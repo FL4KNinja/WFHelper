@@ -6,7 +6,11 @@
     type ArenaEndoRunRecord,
   } from "../../../config/shared/arenaEndoTypes.js";
   import { formatDateTime } from "../../lib/dateFormat.js";
-  import { arenaEndoBenchmark, formatArenaDuration } from "../../lib/arenaEndoStats.js";
+  import {
+    arenaEndoBenchmark,
+    arenaEndoStratTag,
+    formatArenaDuration,
+  } from "../../lib/arenaEndoStats.js";
   import { confirmWithDialog } from "../../lib/ipc.js";
   import { locale, tr as t } from "../../lib/i18n.js";
   import { deleteArenaEndoRun } from "../../stores/arenaEndoRuns.js";
@@ -39,7 +43,9 @@
           <th class="px-2.5 py-2">{$t("arenaEndo.col.modifier")}</th>
           <th class="px-2.5 py-2">{$t("arenaEndo.col.outcome")}</th>
           <th class="px-2.5 py-2 text-right">{$t("arenaEndo.col.duration")}</th>
-          <th class="px-2.5 py-2 text-right">{$t("arenaEndo.col.spawns")}</th>
+          <th class="px-2.5 py-2 text-right" title={$t("arenaEndo.spawnsHint")}>
+            {$t("arenaEndo.col.spawns")}
+          </th>
           <th class="px-2.5 py-2 text-right">{$t("arenaEndo.col.endo")}</th>
           <th class="px-2.5 py-2">{$t("arenaEndo.col.tags")}</th>
           <th class="px-2.5 py-2 text-right"></th>
@@ -49,6 +55,7 @@
         {#each runs as run (run.id)}
           {@const bench = arenaEndoBenchmark(run, allRuns)}
           {@const mod = effectiveArenaEndoModifier(run)}
+          {@const styleLabel = arenaEndoStratTag(run)}
           <tr
             class="cursor-pointer border-b border-border-subtle/50 transition-colors hover:bg-bg-raised/60"
             data-arena-endo-row={run.id}
@@ -122,6 +129,13 @@
             </td>
             <td class="px-2.5 py-2">
               <div class="flex flex-wrap gap-1">
+                {#if run.endoStyle?.trim() || styleLabel !== "Standard"}
+                  <span
+                    class="rounded border border-accent/30 bg-accent/10 px-1.5 py-0.5 text-[0.65rem] text-accent"
+                  >
+                    {styleLabel}
+                  </span>
+                {/if}
                 {#each run.tags ?? [] as tag (tag)}
                   <span
                     class="rounded border border-border-subtle bg-bg-raised px-1.5 py-0.5 text-[0.65rem] text-text-secondary"

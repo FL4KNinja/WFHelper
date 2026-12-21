@@ -3,7 +3,9 @@
     ARENA_ENDO_MODIFIER_FULL_NAMES,
     ARENA_ENDO_MODIFIER_LABELS,
     ARENA_ENDO_MODIFIERS,
+    ARENA_ENDO_STYLE_PRESETS,
     effectiveArenaEndoModifier,
+    formatArenaEndoNode,
     type ArenaEndoModifier,
     type ArenaEndoRunRecord,
   } from "../../../config/shared/arenaEndoTypes.js";
@@ -38,6 +40,7 @@
 
   let endoDraft = $state("");
   let modifierDraft = $state<ArenaEndoModifier | "">("");
+  let styleDraft = $state("");
   let tagDraft = $state("");
   let notesDraft = $state("");
   let busy = $state(false);
@@ -49,6 +52,7 @@
       lastSyncedId = run.id;
       endoDraft = run.ocr?.endoTotal !== undefined ? String(run.ocr.endoTotal) : "";
       modifierDraft = run.ocr?.modifier && run.ocr.modifier !== "UNKNOWN" ? run.ocr.modifier : "";
+      styleDraft = run.endoStyle ?? "";
       tagDraft = (run.tags ?? []).join(", ");
       notesDraft = run.notes ?? "";
     }
@@ -85,7 +89,8 @@
             ? Math.round(parsedEndo)
             : null;
       const modifier: ArenaEndoModifier | null = modifierDraft === "" ? null : modifierDraft;
-      await updateArenaEndoAnnotations(run.id, { endoTotal, modifier });
+      const endoStyle = styleDraft.trim() || null;
+      await updateArenaEndoAnnotations(run.id, { endoTotal, modifier, endoStyle });
     } finally {
       busy = false;
     }
@@ -150,10 +155,11 @@
       </div>
       <div class="flex flex-col">
         <h2 class="m-0 font-display text-lg font-bold text-text-primary">
-          {run.node} · {formatDateTime(run.startedAt, $dateFormat, $locale)}
+          {formatArenaEndoNode(run.node)} · {formatDateTime(run.startedAt, $dateFormat, $locale)}
         </h2>
         <span class="text-xs text-text-muted">
-          {run.role} · {run.mode} · {stratTag} · {run.outcome}
+          {run.role} · {ARENA_ENDO_MODIFIER_LABELS[displayModifier]} · {stratTag} · {run.outcome}{#if run.players && run.players.length > 0}
+            · {run.players.join(", ")}{/if}
         </span>
       </div>
     </div>
@@ -209,9 +215,20 @@
 
     <ThemedPanel className="flex flex-col gap-0.5 p-3">
       <span class="text-[0.65rem] uppercase tracking-wide text-text-muted">
-        {$t("arenaEndo.col.mode")}
+        {$t("arenaEndo.col.modifier")}
       </span>
-      <span class="font-display text-lg font-semibold text-text-primary">{run.mode}</span>
+      <span
+        class="font-display text-lg font-semibold {displayModifier === 'TE'
+          ? 'text-info'
+          : displayModifier === 'RAD'
+            ? 'text-warning'
+            : displayModifier === 'REIN'
+              ? 'text-success'
+              : 'text-text-primary'}"
+        title={ARENA_ENDO_MODIFIER_FULL_NAMES[displayModifier]}
+      >
+        {ARENA_ENDO_MODIFIER_LABELS[displayModifier]}
+      </span>
     </ThemedPanel>
 
     <ThemedPanel className="flex flex-col gap-0.5 p-3">
@@ -316,6 +333,23 @@
       </select>
     </label>
 
+    <label class="flex flex-col gap-1 text-xs text-text-secondary">
+      <span>{$t("arenaEndo.styleLabel")}</span>
+      <input
+        type="text"
+        list="arena-endo-style-presets"
+        maxlength="48"
+        bind:value={styleDraft}
+        placeholder={stratTag || $t("arenaEndo.stylePlaceholder")}
+        class="h-8 w-44 rounded border border-border bg-bg-surface px-2 text-sm text-text-primary outline-none focus:border-accent-dim"
+      />
+      <datalist id="arena-endo-style-presets">
+        {#each ARENA_ENDO_STYLE_PRESETS as preset (preset)}
+          <option value={preset}></option>
+        {/each}
+      </datalist>
+    </label>
+
     <ThemedButton disabled={busy} onClick={() => void saveAnnotations()}>
       {$t("common.save")}
     </ThemedButton>
@@ -334,7 +368,10 @@
           {$t("arenaEndo.spawnsTitle")}
         </h3>
         <div class="flex flex-wrap items-center gap-1.5 text-[0.7rem]">
-          <span class="rounded border border-border px-1.5 py-0.5 text-text-secondary">
+          <span
+            class="cursor-help rounded border border-border px-1.5 py-0.5 text-text-secondary"
+            title={$t("arenaEndo.spawnsHint")}
+          >
             {$t("arenaEndo.totalChamps", { count: String(run.spawns.totalChamps) })}
           </span>
           <span class="rounded border border-border px-1.5 py-0.5 text-text-secondary">

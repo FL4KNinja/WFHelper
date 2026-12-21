@@ -11,6 +11,18 @@ export const ARENA_ENDO_MODIFIERS: readonly Exclude<ArenaEndoModifier, "UNKNOWN"
   "REIN",
 ];
 
+export const ARENA_ENDO_STYLE_PRESETS = [
+  "Reave Khora",
+  "Akarius + Ripkas",
+  "Prisma Skana",
+  "Standard",
+] as const;
+
+export function formatArenaEndoNode(node: string): string {
+  if (node === "SolNode183_Hard" || node === "SolNode183") return "Vodyanoi (Sedna)";
+  return node;
+}
+
 export const ARENA_ENDO_MODIFIER_LABELS: Readonly<Record<ArenaEndoModifier, string>> = {
   TE: "TE",
   RAD: "RAD",
@@ -143,6 +155,7 @@ export interface ArenaEndoRunRecord {
   endReason: ArenaEndoRunEndReason;
   source: ArenaEndoRunSource;
   tags?: string[];
+  endoStyle?: string;
   notes?: string;
   duplicateOf?: string;
 }
@@ -160,4 +173,5 @@ export interface ArenaEndoImportResult {
 export interface ArenaEndoAnnotationPatch {
   endoTotal?: number | null;
   modifier?: ArenaEndoModifier | null;
+  endoStyle?: string | null;
 }

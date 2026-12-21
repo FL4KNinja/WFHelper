@@ -6,8 +6,6 @@ import {
   type ArenaEndoRunRecord,
 } from "../../config/shared/arenaEndoTypes.js";
 
-type ArenaEndoStratTag = "reave" | "akarius-ripkas" | "prisma-skana" | "standard";
-
 export interface ArenaEndoFilters {
   role: "all" | ArenaEndoRole;
   outcome: "all" | ArenaEndoOutcome;
@@ -36,22 +34,24 @@ interface ArenaEndoSummaryStats {
 }
 
 export function arenaEndoStratTag(
-  run: Pick<ArenaEndoRunRecord, "loadoutAudit">,
-): ArenaEndoStratTag {
+  run: Pick<ArenaEndoRunRecord, "loadoutAudit" | "endoStyle">,
+): string {
+  const custom = run.endoStyle?.trim();
+  if (custom) return custom;
   const audit = run.loadoutAudit;
-  if (!audit) return "standard";
-  if (audit.hasReave) return "reave";
-  if (audit.hasAkariusRipkas) return "akarius-ripkas";
-  if (audit.hasPrismaSkana) return "prisma-skana";
-  return "standard";
+  if (!audit) return "Standard";
+  if (audit.hasReave) return "Reave Khora";
+  if (audit.hasAkariusRipkas) return "Akarius + Ripkas";
+  if (audit.hasPrismaSkana) return "Prisma Skana";
+  return "Standard";
 }
 
 export function arenaEndoBucketKey(
-  run: Pick<ArenaEndoRunRecord, "mode" | "spawns" | "loadoutAudit">,
+  run: Pick<ArenaEndoRunRecord, "mode" | "spawns" | "loadoutAudit" | "endoStyle">,
 ): string {
   const champs = run.spawns?.totalChamps ?? "?";
   const zuras = run.spawns?.zuraCount ?? "?";
-  return `${run.mode}|${champs}|${zuras}|${arenaEndoStratTag(run)}`;
+  return `${run.mode}|${champs}|${zuras}|${arenaEndoStratTag(run).toLowerCase()}`;
 }
 
 function median(values: readonly number[]): number {
