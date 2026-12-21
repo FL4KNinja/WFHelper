@@ -32,6 +32,8 @@
   import NotificationSoundSettings from "../components/NotificationSoundSettings.svelte";
   import RewardOverlayEditor from "../components/RewardOverlayEditor.svelte";
   import OverlayPlacementDialog from "../components/setup/OverlayPlacementDialog.svelte";
+  import NavigationHotkeysModal from "../components/settings/NavigationHotkeysModal.svelte";
+  import { navigationHotkeys } from "../stores/navigationHotkeys.js";
   import { invoke, send, getPlatform } from "../lib/ipc.js";
   import { onInventoryLoaded } from "../lib/actions.js";
   import {
@@ -147,6 +149,7 @@
   }
 
   let placementOpen = false;
+  let hotkeysModalOpen = false;
   let customizationRevision = 0;
   let languageChoice: LocaleCode;
   $: languageChoice = $locale;
@@ -848,6 +851,31 @@
                   bind:checked={form.betaUpdatesEnabled}
                   on:change={autoSave}
                 />
+              </SettingsRow>
+            </div>
+          </SettingsSection>
+
+          <SettingsSection
+            title={$tr("settings.hotkeysTitle")}
+            description={$tr("settings.hotkeysDesc")}
+          >
+            <div class="mt-2.5 grid gap-1">
+              <SettingsRow
+                as="div"
+                label={$tr("settings.hotkeysRowLabel")}
+                hint={$navigationHotkeys.length > 0
+                  ? $tr("settings.hotkeysRowHint", { count: $navigationHotkeys.length })
+                  : undefined}
+                dataSetting="navigation-hotkeys"
+              >
+                <button
+                  type="button"
+                  class="btn-secondary btn-sm"
+                  data-open-nav-hotkeys
+                  on:click={() => (hotkeysModalOpen = true)}
+                >
+                  {$tr("settings.hotkeysConfigure")}
+                </button>
               </SettingsRow>
             </div>
           </SettingsSection>
@@ -1633,6 +1661,9 @@
 {/if}
 {#if placementOpen}
   <OverlayPlacementDialog onClose={closePlacement} />
+{/if}
+{#if hotkeysModalOpen}
+  <NavigationHotkeysModal onClose={() => (hotkeysModalOpen = false)} />
 {/if}
 
 <style>
