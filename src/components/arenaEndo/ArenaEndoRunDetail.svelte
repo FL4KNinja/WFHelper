@@ -38,7 +38,7 @@
 
   const { run, orderedRuns, allRuns, onBack, onNavigate }: Props = $props();
 
-  let endoDraft = $state("");
+  let endoDraft = $state<string | number | null>("");
   let modifierDraft = $state<ArenaEndoModifier | "">("");
   let tagDraft = $state("");
   let notesDraft = $state("");
@@ -58,6 +58,9 @@
     }
   });
 
+  const MOD_DROP_BOOSTER_FALLBACK_URL =
+    "https://browse.wf/Lotus/Interface/Icons/StoreIcons/Boosters/ModDropChanceBooster.png";
+
   const idx = $derived(orderedRuns.findIndex((r) => r.id === run.id));
   const prevRun = $derived(idx > 0 ? orderedRuns[idx - 1] : null);
   const nextRun = $derived(idx >= 0 && idx < orderedRuns.length - 1 ? orderedRuns[idx + 1] : null);
@@ -65,8 +68,25 @@
   const expectedEndo = $derived(estimateHostExpectedEndo(run));
   const displayModifier = $derived(effectiveArenaEndoModifier(run));
   const modDropBoosterIcon = $derived(
-    $itemDb["/Lotus/Types/Boosters/ModDropChanceBooster"]?.imageUrl ?? null,
+    $itemDb["/Lotus/Types/StoreItems/Boosters/ModDropChanceBoosterStoreItem"]?.imageUrl ??
+      $itemDb["/Lotus/Types/Boosters/ModDropChanceBooster"]?.imageUrl ??
+      MOD_DROP_BOOSTER_FALLBACK_URL,
   );
+  let boosterIconSrc = $state("");
+  let boosterIconFailed = $state(false);
+
+  $effect(() => {
+    boosterIconSrc = modDropBoosterIcon;
+    boosterIconFailed = false;
+  });
+
+  function onBoosterIconError(): void {
+    if (boosterIconSrc !== MOD_DROP_BOOSTER_FALLBACK_URL) {
+      boosterIconSrc = MOD_DROP_BOOSTER_FALLBACK_URL;
+      return;
+    }
+    boosterIconFailed = true;
+  }
 
   const primerSummary = $derived.by(() => {
     const p = run.primerTelemetry;
@@ -83,7 +103,7 @@
     if (busy) return;
     busy = true;
     try {
-      const trimmed = endoDraft.trim();
+      const trimmed = String(endoDraft ?? "").trim();
       const parsedEndo = trimmed === "" ? null : Number(trimmed);
       const endoTotal =
         parsedEndo === null
@@ -175,9 +195,7 @@
               : $t("arenaEndo.outcome.aborted")}
           </span>
           <span
-            class="relative inline-flex h-7 w-7 items-center justify-center overflow-hidden rounded-full border {run.boosterDetectedLocal
-              ? 'border-accent/40 bg-accent/10 text-accent'
-              : 'border-border bg-bg-raised text-text-muted'}"
+            class="inline-flex h-8 w-8 shrink-0 items-center justify-center"
             role="img"
             aria-label="{$t('arenaEndo.booster')}: {run.boosterDetectedLocal
               ? $t('arenaEndo.yes')
@@ -186,17 +204,20 @@
               ? $t('arenaEndo.yes')
               : $t('arenaEndo.no')}"
           >
-            {#if modDropBoosterIcon}
+            {#if !boosterIconFailed}
               <img
-                src={modDropBoosterIcon}
+                src={boosterIconSrc || modDropBoosterIcon}
                 alt=""
-                class="h-5 w-5 object-contain {run.boosterDetectedLocal
+                class="h-8 w-8 object-contain {run.boosterDetectedLocal
                   ? ''
-                  : 'opacity-45 grayscale'}"
+                  : 'opacity-35 grayscale'}"
+                onerror={onBoosterIconError}
               />
             {:else}
               <svg
-                class="h-3.5 w-3.5"
+                class="h-6 w-6 {run.boosterDetectedLocal
+                  ? 'text-accent'
+                  : 'text-text-muted opacity-35'}"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -207,20 +228,6 @@
               >
                 <path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z" />
                 <path d="M18 16l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z" />
-              </svg>
-            {/if}
-            {#if !run.boosterDetectedLocal}
-              <svg
-                class="pointer-events-none absolute inset-0 h-full w-full text-danger/80"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
               </svg>
             {/if}
           </span>
