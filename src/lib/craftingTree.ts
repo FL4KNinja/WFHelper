@@ -286,7 +286,10 @@ export function isRecipePartPath(uniqueName: string): boolean {
 
 /** DE's export carries duplicate result types (two Sagek Prime recipes both produce
  *  the Barrel), so the recipe index alone can name the wrong blueprint. */
-function blueprintKeysOf(part: PartRef, itemDb: Record<string, ItemDbEntry>): ReadonlySet<string> {
+export function blueprintKeysOf(
+  part: PartRef,
+  itemDb: Record<string, ItemDbEntry>,
+): ReadonlySet<string> {
   const keys = new Set<string>();
   const blueprint = itemDb[part.uniqueName]?.recipe?.blueprintUniqueName;
   if (blueprint !== undefined && blueprint !== part.uniqueName) keys.add(blueprint);
