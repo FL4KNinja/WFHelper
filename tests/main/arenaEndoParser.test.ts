@@ -83,7 +83,7 @@ describe("createArenaEndoParser", () => {
     expect(run.mode).toBe("REIN");
     expect(run.outcome).toBe("SUCCEEDED");
     expect(run.boosterDetectedLocal).toBe(true);
-    expect(run.durationSec).toBeCloseTo(365.15 - 340.22, 2);
+    expect(run.durationSec).toBeCloseTo(370.001 - 339.0, 2);
     expect(run.firstEndoIconSec).toBeCloseTo(344.0 - 339.0, 2);
     expect(run.players).toEqual(["BenchPress"]);
     expect(run.loadoutAudit).toEqual({
@@ -95,6 +95,9 @@ describe("createArenaEndoParser", () => {
       hasReave: false,
       glaxionViralOnly: true,
       arcaneAcceleration: true,
+      frameWeapons: {
+        prismaSkana: "Khora Prime",
+      },
       warnings: [],
     });
     expect(run.spawns?.totalChamps).toBe(13);
@@ -151,7 +154,7 @@ describe("createArenaEndoParser", () => {
     expect(run.mode).toBe("UNKNOWN");
     expect(run.outcome).toBe("ABORTED");
     expect(run.players).toEqual(["BenchPress", "SquadMate"]);
-    expect(run.durationSec).toBeCloseTo(1213.04 - 1184.079, 3);
+    expect(run.durationSec).toBeCloseTo(1213.04 - 1177.591, 3);
     expect(run.spawns).toBeUndefined();
     expect(run.loadoutAudit).toBeUndefined();
     expect(run.deaths[0]).toMatchObject({
@@ -177,6 +180,53 @@ describe("createArenaEndoParser", () => {
     expect(end).toEqual({ type: "run-end", reason: "completed" });
     const run = parser.finalize()!;
     expect(run.t0).toBe(102.5);
-    expect(run.durationSec).toBe(48);
+    expect(run.durationSec).toBeCloseTo(155.001 - 102.5, 3);
+  });
+
+  it("detects RevenantAfflictionAugmentCard as Reave and attributes frameWeapons per Warframe", () => {
+    const lines = [
+      "100.000 Sys [Info]: RegionMgrImpl::SetLevel /Lotus/Levels/KelaArenas/OceanArena.level",
+      "100.000 Game [Info]: Server::LoadClient: Context objects:",
+      "100.000 Game [Info]: /Lotus/Powersuits/Operator/ChildOperatorSuitRemaster",
+      "100.000 Game [Info]: /Lotus/Powersuits/Infestation/InfestationPrime",
+      "100.000 Game [Info]: /Lotus/Weapons/Tenno/Pistols/PrimeAkarius/PrimeAkariusWeapon",
+      "100.000 Game [Info]: /Lotus/Upgrades/Mods/DualSource/Melee/RipkasShotgunMod",
+      "100.000 Game [Info]: /Lotus/Powersuits/Khora/KhoraPrime",
+      "100.000 Game [Info]: /Lotus/Powersuits/Khora/KhoraCageAugmentCard",
+      "100.000 Game [Info]: /Lotus/Powersuits/Revenant/RevenantAfflictionAugmentCard",
+      "100.000 Game [Info]: /Lotus/Weapons/VoidTrader/PrismaSkana",
+      "101.000 Sys [Info]: ===[ Game successfully connected to: /Lotus/Levels/KelaArenas/OceanArena.level ]===",
+      "102.000 Game [Info]: OnStateStarted, mission type=MT_ARENA",
+      "170.000 Script [Info]: EndOfMatch.lua: Initialize",
+      "173.100 Script [Info]: EndOfMatch.lua: Mission Succeeded",
+      "175.000 Script [Info]: EndOfMatch.lua: DBG: HudVis 0",
+    ];
+    const [entry] = feedAll(lines);
+    const run = entry.parsed!;
+    expect(run.durationSec).toBeCloseTo(71.1, 2);
+    expect(run.loadoutAudit?.hasReave).toBe(true);
+    expect(run.loadoutAudit?.khoraHasRipkas).toBeUndefined();
+    expect(run.loadoutAudit?.frameWeapons).toEqual({
+      prismaSkana: "Khora Prime",
+      akariusRipkas: "Nidus Prime",
+    });
+  });
+
+  it("sets khoraHasRipkas when Khora equips Ripkas even without Reave", () => {
+    const lines = [
+      "100.000 Sys [Info]: RegionMgrImpl::SetLevel /Lotus/Levels/KelaArenas/OceanArena.level",
+      "100.000 Game [Info]: Server::LoadClient: Context objects:",
+      "100.000 Game [Info]: /Lotus/Powersuits/Khora/KhoraPrime",
+      "100.000 Game [Info]: /Lotus/Powersuits/Khora/KhoraCageAugmentCard",
+      "100.000 Game [Info]: /Lotus/Upgrades/Mods/DualSource/Melee/RipkasShotgunMod",
+      "101.000 Sys [Info]: ===[ Game successfully connected to: /Lotus/Levels/KelaArenas/OceanArena.level ]===",
+      "102.000 Game [Info]: OnStateStarted, mission type=MT_ARENA",
+      "170.000 Script [Info]: EndOfMatch.lua: Mission Succeeded",
+      "175.000 Script [Info]: EndOfMatch.lua: DBG: HudVis 0",
+    ];
+    const [entry] = feedAll(lines);
+    const run = entry.parsed!;
+    expect(run.loadoutAudit?.hasReave).toBe(false);
+    expect(run.loadoutAudit?.khoraHasRipkas).toBe(true);
   });
 });

@@ -117,6 +117,7 @@ interface RunState {
   roundOverSec: number | null;
   abortSec: number | null;
   eomInitSec: number | null;
+  eomSuccessSec: number | null;
   missionSucceeded: boolean;
   boosterDetectedLocal: boolean;
   firstEndoIconSec: number | null;
@@ -131,6 +132,73 @@ interface RunState {
   subSpawns: { hyekkas: number; drones: number; decoys: number; turrets: number };
   negDmgTicks: NegDmgTick[];
   deaths: ArenaEndoDeath[];
+}
+
+const FRAME_LABEL_RE = /^\/Lotus\/Powersuits\/([^/]+)\/([^/]+)$/;
+
+function formatFrameLabel(folder: string, asset: string): string | null {
+  if (folder === "Operator" || folder === "Npc" || folder === "Sentinel") return null;
+  // Filter out ability/augment/skin entries — Warframe suit entries never end in Card/Ability/Skin/Helmet/Anims
+  if (/(?:Card|Ability|Augment|Skin|Helmet|Anims|Effects)$/i.test(asset)) return null;
+  const known: Readonly<Record<string, string>> = {
+    Necro: "Nekros",
+    Infestation: "Nidus",
+    Khora: "Khora",
+    Revenant: "Revenant",
+    Mag: "Mag",
+    Volt: "Volt",
+    Nova: "Nova",
+    Wisp: "Wisp",
+    Saryn: "Saryn",
+  };
+  const base = known[folder] ?? folder;
+  const isPrime = /Prime$/i.test(asset);
+  return isPrime ? `${base} Prime` : base;
+}
+
+function resolveFrameWeapons(paths: readonly string[]): {
+  frameWeapons: {
+    prismaSkana?: string;
+    akariusRipkas?: string;
+  };
+  khoraHasRipkas: boolean;
+} {
+  let currentFrame: string | null = null;
+  let prismaSkanaFrame: string | undefined;
+  let akariusFrame: string | undefined;
+  let ripkasFrame: string | undefined;
+  let khoraHasRipkas = false;
+
+  for (const entry of paths) {
+    const m = FRAME_LABEL_RE.exec(entry);
+    if (m) {
+      const label = formatFrameLabel(m[1], m[2]);
+      if (label) {
+        currentFrame = label;
+        continue;
+      }
+    }
+    if (!currentFrame) continue;
+    if (!prismaSkanaFrame && entry.includes("PrismaSkana")) {
+      prismaSkanaFrame = currentFrame;
+    }
+    if (!akariusFrame && entry.includes("PrimeAkariusWeapon")) {
+      akariusFrame = currentFrame;
+    }
+    if (entry.includes("RipkasShotgunMod") || entry.includes("Ripkas")) {
+      if (!ripkasFrame) ripkasFrame = currentFrame;
+      if (currentFrame.startsWith("Khora")) {
+        khoraHasRipkas = true;
+      }
+    }
+  }
+
+  const frameWeapons: { prismaSkana?: string; akariusRipkas?: string } = {};
+  if (prismaSkanaFrame) frameWeapons.prismaSkana = prismaSkanaFrame;
+  if (akariusFrame && ripkasFrame) {
+    frameWeapons.akariusRipkas = akariusFrame;
+  }
+  return { frameWeapons, khoraHasRipkas };
 }
 
 function buildLoadoutAudit(paths: readonly string[]): ArenaEndoLoadoutAudit {
@@ -151,10 +219,11 @@ function buildLoadoutAudit(paths: readonly string[]): ArenaEndoLoadoutAudit {
   const pilferingDome = hasAny("KhoraCageAugmentCard");
   const hasPrismaSkana = hasAny("PrismaSkana");
   const hasAkariusRipkas = hasAny("PrimeAkariusWeapon") && hasAny("RipkasShotgunMod");
-  const hasReave = hasAny("RevenantAfflictionAbility");
+  const hasReave = hasAny("RevenantAfflictionAbility") || hasAny("RevenantAfflictionAugmentCard");
   const hasGlaxion = hasAny("CrpFreezeRayVandalRifle");
   const hasCaustic = hasAny("CorrosiveFireRateRifleMod");
   const arcaneAcceleration = hasAny("LongGunSpeedOnCrit");
+  const { frameWeapons, khoraHasRipkas } = resolveFrameWeapons(paths);
 
   const warnings: string[] = [];
   if (hasNekros && despoilCount === 0) {
@@ -170,9 +239,11 @@ function buildLoadoutAudit(paths: readonly string[]): ArenaEndoLoadoutAudit {
     pilferingDome,
     hasPrismaSkana,
     hasAkariusRipkas,
+    ...(khoraHasRipkas ? { khoraHasRipkas: true } : {}),
     hasReave,
     glaxionViralOnly: hasGlaxion ? !hasCaustic : null,
     arcaneAcceleration,
+    ...(Object.keys(frameWeapons).length > 0 ? { frameWeapons } : {}),
     warnings,
   };
 }
@@ -343,6 +414,7 @@ export function createArenaEndoParser(): ArenaEndoParser {
       roundOverSec: null,
       abortSec: null,
       eomInitSec: null,
+      eomSuccessSec: null,
       missionSucceeded: false,
       boosterDetectedLocal: false,
       firstEndoIconSec: null,
@@ -461,6 +533,7 @@ export function createArenaEndoParser(): ArenaEndoParser {
 
     if (line.includes(EOM_SUCCESS_MARKER)) {
       r.missionSucceeded = true;
+      if (r.eomSuccessSec === null) r.eomSuccessSec = ts;
       r.eventCount += 1;
       // Keep the capture open until DBG: HudVis 0 so ModDropChanceBooster lines
       // emitted on the End-of-Match screen are captured accurately.
@@ -564,8 +637,14 @@ export function createArenaEndoParser(): ArenaEndoParser {
     run = null;
 
     const t0 = r.stateStartedSec ?? r.connectedSec ?? r.setLevelSec;
-    const durationStart = r.introEndSec ?? r.stateStartedSec ?? r.connectedSec ?? r.setLevelSec;
-    const endSec = r.roundOverSec ?? r.abortSec ?? r.eomInitSec ?? r.runEndSec ?? r.lastActivitySec;
+    const durationStart = r.stateStartedSec ?? r.connectedSec ?? r.setLevelSec;
+    const endSec =
+      r.eomSuccessSec ??
+      r.eomInitSec ??
+      r.abortSec ??
+      r.roundOverSec ??
+      r.runEndSec ??
+      r.lastActivitySec;
     const durationSec = Math.max(0, endSec - durationStart);
     const outcome: ArenaEndoOutcome = r.missionSucceeded ? "SUCCEEDED" : "ABORTED";
 

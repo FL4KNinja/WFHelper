@@ -199,5 +199,33 @@ describe("arenaEndoStats", () => {
       effectiveKills: 22,
       deltaPct: null,
     });
+
+    // Khora with Ripkas (no Reave) uses 1.85 partsPerCorpse: 25 * (1 + 0.65 + 0.54 * 1.85) * 54 = 3576
+    const khoraRipkas = makeRun("khora-ripkas", {
+      boosterDetectedLocal: true,
+      loadoutAudit: {
+        ...makeRun("khora-ripkas").loadoutAudit!,
+        despoilCount: 1,
+        pilferingDome: true,
+        hasReave: false,
+        khoraHasRipkas: true,
+        hasAkariusRipkas: false,
+      },
+    });
+    expect(estimateHostExpectedEndo(khoraRipkas)?.expected).toBe(3576);
+
+    // Non-Khora with Akarius+Ripkas (no Reave, khoraHasRipkas false) uses 1.25: 25 * (1 + 0.65 + 0.54 * 1.25) * 54 = 3139
+    const nidusRipkas = makeRun("nidus-ripkas", {
+      boosterDetectedLocal: true,
+      loadoutAudit: {
+        ...makeRun("nidus-ripkas").loadoutAudit!,
+        despoilCount: 1,
+        pilferingDome: true,
+        hasReave: false,
+        khoraHasRipkas: false,
+        hasAkariusRipkas: true,
+      },
+    });
+    expect(estimateHostExpectedEndo(nidusRipkas)?.expected).toBe(3139);
   });
 });

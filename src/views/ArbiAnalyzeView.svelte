@@ -84,8 +84,10 @@
     arenaEndoDiskUsageBytes,
     arenaEndoRuns,
     arenaEndoRunsLoaded,
+    deleteArenaEndoRun,
     loadArenaEndoRuns,
     refreshArenaEndoRuns,
+    updateArenaEndoTags,
   } from "../stores/arenaEndoRuns.js";
   import { ptBestRunIds, ptFilterRuns, type PtFilters } from "../lib/profitTakerStats.js";
   import { persistedString } from "../lib/persistence.js";
@@ -182,6 +184,9 @@
   let arenaFilterModifier: ArenaEndoFilters["modifier"] = "all";
   let arenaFilterTag = "";
   let arenaShowDuplicates = false;
+  let arenaSelectedIds = new Set<string>();
+  let arenaMassTagDraft = "";
+  let arenaMassBusy = false;
 
   $: selectedArenaRun = selectedArenaRunId
     ? ($arenaEndoRuns.find((r) => r.id === selectedArenaRunId) ?? null)
@@ -212,6 +217,64 @@
     arenaFilterModifier = "all";
     arenaFilterTag = "";
     arenaShowDuplicates = false;
+  }
+
+  $: {
+    const alive = new Set($arenaEndoRuns.map((r) => r.id));
+    if ([...arenaSelectedIds].some((id) => !alive.has(id))) {
+      arenaSelectedIds = new Set([...arenaSelectedIds].filter((id) => alive.has(id)));
+    }
+  }
+
+  function toggleArenaSelect(id: string): void {
+    arenaSelectedIds = arenaSelectedIds.has(id)
+      ? new Set([...arenaSelectedIds].filter((x) => x !== id))
+      : new Set([...arenaSelectedIds, id]);
+  }
+
+  function toggleArenaSelectAll(): void {
+    const allSelected =
+      arenaFilteredRuns.length > 0 && arenaFilteredRuns.every((r) => arenaSelectedIds.has(r.id));
+    const filteredIds = new Set(arenaFilteredRuns.map((r) => r.id));
+    arenaSelectedIds = allSelected
+      ? new Set([...arenaSelectedIds].filter((id) => !filteredIds.has(id)))
+      : new Set([...arenaSelectedIds, ...filteredIds]);
+  }
+
+  async function massDeleteArena(): Promise<void> {
+    if (arenaMassBusy || arenaSelectedIds.size === 0) return;
+    if (
+      !(await confirmWithDialog(
+        $tr("arbi.confirmDeleteRuns", { count: String(arenaSelectedIds.size) }),
+        $tr,
+      ))
+    )
+      return;
+    arenaMassBusy = true;
+    try {
+      for (const id of arenaSelectedIds) await deleteArenaEndoRun(id);
+      arenaSelectedIds = new Set();
+    } finally {
+      arenaMassBusy = false;
+    }
+  }
+
+  async function massAddArenaTag(): Promise<void> {
+    const value = arenaMassTagDraft.trim();
+    if (arenaMassBusy || !value || arenaSelectedIds.size === 0) return;
+    arenaMassBusy = true;
+    try {
+      for (const id of arenaSelectedIds) {
+        const run = $arenaEndoRuns.find((r) => r.id === id);
+        if (!run) continue;
+        const existing = run.tags ?? [];
+        if (existing.some((t) => tagKey(t) === tagKey(value))) continue;
+        await updateArenaEndoTags(id, [...existing, value]);
+      }
+      arenaMassTagDraft = "";
+    } finally {
+      arenaMassBusy = false;
+    }
   }
 
   $: selectedRun = selectedRunId ? ($arbiRuns.find((r) => r.id === selectedRunId) ?? null) : null;
@@ -849,13 +912,53 @@
               </div>
             </div>
           {:else if sectionId === "arbi.arenaRuns"}
-            <ThemedPanel className="p-2">
-              <ArenaEndoRunList
-                runs={arenaFilteredRuns}
-                allRuns={$arenaEndoRuns}
-                onSelect={(id) => (selectedArenaRunId = id)}
-              />
-            </ThemedPanel>
+            <div class="flex flex-col gap-4">
+              {#if arenaSelectedIds.size > 0}
+                <div
+                  class="flex flex-wrap items-center gap-2 rounded-[var(--radius-md)] border border-accent/40 bg-accent/5 px-3 py-2 text-xs"
+                >
+                  <span class="font-semibold text-text-primary">
+                    {$tr("common.selected", { count: String(arenaSelectedIds.size) })}
+                  </span>
+                  <input
+                    class="w-36 rounded border border-border bg-bg-raised px-2 py-1 text-text-primary outline-none focus:border-info"
+                    type="text"
+                    maxlength="32"
+                    placeholder={$tr("arbi.tags.add")}
+                    bind:value={arenaMassTagDraft}
+                    on:keydown={(e) => e.key === "Enter" && massAddArenaTag()}
+                  />
+                  <button
+                    type="button"
+                    class="cursor-pointer rounded border border-info/40 px-2 py-1 text-info transition-colors hover:bg-info/10 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={arenaMassBusy || !arenaMassTagDraft.trim()}
+                    on:click={massAddArenaTag}>{$tr("arbi.massTag")}</button
+                  >
+                  <button
+                    type="button"
+                    class="cursor-pointer rounded border border-danger/40 px-2 py-1 text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={arenaMassBusy}
+                    on:click={massDeleteArena}>{$tr("common.deleteSelected")}</button
+                  >
+                  <button
+                    type="button"
+                    class="ml-auto cursor-pointer rounded border border-border px-2 py-1 text-text-secondary transition-colors hover:border-accent hover:text-accent"
+                    on:click={() => (arenaSelectedIds = new Set())}
+                    >{$tr("arbi.filter.clear")}</button
+                  >
+                </div>
+              {/if}
+              <ThemedPanel className="p-2">
+                <ArenaEndoRunList
+                  runs={arenaFilteredRuns}
+                  allRuns={$arenaEndoRuns}
+                  onSelect={(id) => (selectedArenaRunId = id)}
+                  selected={arenaSelectedIds}
+                  onToggleSelect={toggleArenaSelect}
+                  onToggleSelectAll={toggleArenaSelectAll}
+                />
+              </ThemedPanel>
+            </div>
           {/if}
         </LayoutGrid>
       {/if}

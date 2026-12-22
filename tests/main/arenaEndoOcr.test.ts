@@ -2,8 +2,28 @@ import { describe, expect, it } from "vitest";
 
 import {
   parseArenaEndoFromOcrText,
+  parseArenaEndoFromStructuredOcr,
   parseArenaModifierFromOcrText,
 } from "../../services/arenaEndoOcr";
+import type { StructuredOcrResult } from "../../services/ocrServer";
+
+function makeWord(text: string, left: number, top: number, width: number, height: number) {
+  return { text, box: { left, top, width, height } };
+}
+
+function makeResult(
+  lines: Array<Array<ReturnType<typeof makeWord>>>,
+  text = "",
+): StructuredOcrResult {
+  return {
+    text: text || lines.map((l) => l.map((w) => w.text).join(" ")).join("\n"),
+    lines: lines.map((words) => ({
+      text: words.map((w) => w.text).join(" "),
+      box: words[0]?.box ?? { left: 0, top: 0, width: 0, height: 0 },
+      words,
+    })),
+  };
+}
 
 describe("parseArenaModifierFromOcrText", () => {
   it("parses all real OCR reads from 2560x1440 Vodyanoi captures", () => {
@@ -57,5 +77,66 @@ describe("parseArenaEndoFromOcrText", () => {
     expect(parseArenaEndoFromOcrText("77%")).toBeNull();
     expect(parseArenaEndoFromOcrText("28.850 Credits")).toBeNull();
     expect(parseArenaEndoFromOcrText("5 Endo")).toBeNull();
+  });
+});
+
+describe("parseArenaEndoFromStructuredOcr", () => {
+  it("extracts Endo anchored above the Endo label on 50% compact EoM layout", () => {
+    const res = makeResult([
+      [makeWord("IMPORTANCE", 440, 420, 140, 16)],
+      [makeWord("@@", 80, 460, 23, 23), makeWord("18,800", 110, 464, 66, 19)],
+      [makeWord("@@", 260, 460, 23, 23), makeWord("4,100", 290, 464, 54, 19)],
+      [makeWord("Endo", 316, 600, 42, 18)],
+    ]);
+    expect(parseArenaEndoFromStructuredOcr(res)).toEqual({ endoTotal: 4100 });
+  });
+
+  it("extracts Endo on 75% expanded EoM layout with fuzzy Élhdo label", () => {
+    const res = makeResult([
+      [makeWord("IMPORTANCE", 440, 60, 140, 16)],
+      [makeWord("28,854", 110, 105, 66, 18)],
+      [makeWord("4,000", 290, 105, 54, 18)],
+      [makeWord("Élhdo", 314, 238, 44, 21)],
+    ]);
+    expect(parseArenaEndoFromStructuredOcr(res)).toEqual({ endoTotal: 4000 });
+  });
+
+  it("falls back to IMPORTANCE row and strips merged checkmark symbol (€4,190)", () => {
+    const res = makeResult([
+      [makeWord("IMPORTANCE", 440, 60, 140, 16)],
+      [makeWord("28,800", 110, 105, 66, 18)],
+      [makeWord("€4,190", 260, 101, 83, 23)],
+    ]);
+    expect(parseArenaEndoFromStructuredOcr(res)).toEqual({ endoTotal: 4190 });
+  });
+
+  it("returns retryCrop above Endo label when number is missed in Pass 1", () => {
+    const res = makeResult([
+      [makeWord("28,800", 110, 105, 66, 18)],
+      [makeWord("Endo", 316, 241, 43, 18)],
+    ]);
+    const parsed = parseArenaEndoFromStructuredOcr(res);
+    expect(parsed.endoTotal).toBeNull();
+    expect(parsed.retryCrop).toEqual({
+      left: 248,
+      top: 70,
+      width: 180,
+      height: 63,
+    });
+  });
+
+  it("returns retryCrop to the right of Credits when only IMPORTANCE + Credits are read", () => {
+    const res = makeResult([
+      [makeWord("IMPORTANCE", 440, 60, 140, 16)],
+      [makeWord("28,800", 110, 105, 66, 18)],
+    ]);
+    const parsed = parseArenaEndoFromStructuredOcr(res);
+    expect(parsed.endoTotal).toBeNull();
+    expect(parsed.retryCrop).toEqual({
+      left: 216,
+      top: 86,
+      width: 192,
+      height: 56,
+    });
   });
 });

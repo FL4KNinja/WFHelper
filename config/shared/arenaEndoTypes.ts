@@ -69,9 +69,14 @@ export interface ArenaEndoLoadoutAudit {
   pilferingDome: boolean;
   hasPrismaSkana: boolean;
   hasAkariusRipkas: boolean;
+  khoraHasRipkas?: boolean;
   hasReave: boolean;
   glaxionViralOnly: boolean | null;
   arcaneAcceleration: boolean;
+  frameWeapons?: {
+    prismaSkana?: string;
+    akariusRipkas?: string;
+  };
   warnings: string[];
 }
 

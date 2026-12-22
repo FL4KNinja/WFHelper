@@ -183,7 +183,7 @@ export function estimateHostExpectedEndo(
 
   const effectiveKills = Math.max(0, 25 - (run.spawns?.minBuggedKills ?? 0));
   const audit = run.loadoutAudit;
-  const partsPerCorpse = audit?.hasAkariusRipkas || audit?.hasReave ? 1.85 : 1.25;
+  const partsPerCorpse = audit?.khoraHasRipkas || audit?.hasReave ? 1.85 : 1.25;
   const lootMultiplier =
     1 +
     (audit?.pilferingDome ? 0.65 : 0) +

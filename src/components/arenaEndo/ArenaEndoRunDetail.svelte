@@ -11,12 +11,12 @@
   import { formatDateTime } from "../../lib/dateFormat.js";
   import {
     arenaEndoBenchmark,
-    arenaEndoStratTag,
     estimateHostExpectedEndo,
     formatArenaDuration,
   } from "../../lib/arenaEndoStats.js";
   import { confirmWithDialog, invoke } from "../../lib/ipc.js";
   import { locale, tr as t } from "../../lib/i18n.js";
+  import { itemDb } from "../../stores/data.js";
   import { dateFormat } from "../../stores/preferences.js";
   import {
     deleteArenaEndoRun,
@@ -40,19 +40,19 @@
 
   let endoDraft = $state("");
   let modifierDraft = $state<ArenaEndoModifier | "">("");
-  let styleDraft = $state("");
   let tagDraft = $state("");
   let notesDraft = $state("");
   let busy = $state(false);
   let lastSyncedId = $state("");
   let primerInfoOpen = $state(false);
+  let spawnsInfoOpen = $state(false);
+  let expectedEndoInfoOpen = $state(false);
 
   $effect(() => {
     if (run.id !== lastSyncedId) {
       lastSyncedId = run.id;
       endoDraft = run.ocr?.endoTotal !== undefined ? String(run.ocr.endoTotal) : "";
       modifierDraft = run.ocr?.modifier && run.ocr.modifier !== "UNKNOWN" ? run.ocr.modifier : "";
-      styleDraft = run.endoStyle ?? "";
       tagDraft = (run.tags ?? []).join(", ");
       notesDraft = run.notes ?? "";
     }
@@ -63,8 +63,10 @@
   const nextRun = $derived(idx >= 0 && idx < orderedRuns.length - 1 ? orderedRuns[idx + 1] : null);
   const benchmark = $derived(arenaEndoBenchmark(run, allRuns));
   const expectedEndo = $derived(estimateHostExpectedEndo(run));
-  const stratTag = $derived(arenaEndoStratTag(run));
   const displayModifier = $derived(effectiveArenaEndoModifier(run));
+  const modDropBoosterIcon = $derived(
+    $itemDb["/Lotus/Types/Boosters/ModDropChanceBooster"]?.imageUrl ?? null,
+  );
 
   const primerSummary = $derived.by(() => {
     const p = run.primerTelemetry;
@@ -90,8 +92,7 @@
             ? Math.round(parsedEndo)
             : null;
       const modifier: ArenaEndoModifier | null = modifierDraft === "" ? null : modifierDraft;
-      const endoStyle = styleDraft.trim() || null;
-      await updateArenaEndoAnnotations(run.id, { endoTotal, modifier, endoStyle });
+      await updateArenaEndoAnnotations(run.id, { endoTotal, modifier });
     } finally {
       busy = false;
     }
@@ -128,7 +129,11 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.key === "Escape" && primerInfoOpen) primerInfoOpen = false;
+    if (e.key === "Escape") {
+      if (primerInfoOpen) primerInfoOpen = false;
+      if (spawnsInfoOpen) spawnsInfoOpen = false;
+      if (expectedEndoInfoOpen) expectedEndoInfoOpen = false;
+    }
   }}
 />
 
@@ -155,12 +160,75 @@
         </button>
       </div>
       <div class="flex flex-col">
-        <h2 class="m-0 font-display text-lg font-bold text-text-primary">
-          {formatArenaEndoNode(run.node)} · {formatDateTime(run.startedAt, $dateFormat, $locale)}
-        </h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="m-0 font-display text-lg font-bold text-text-primary">
+            {formatArenaEndoNode(run.node)} · {formatDateTime(run.startedAt, $dateFormat, $locale)}
+          </h2>
+          <span
+            class="rounded border px-1.5 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide {run.outcome ===
+            'SUCCEEDED'
+              ? 'border-success/40 bg-success/10 text-success'
+              : 'border-danger/40 bg-danger/10 text-danger'}"
+          >
+            {run.outcome === "SUCCEEDED"
+              ? $t("arenaEndo.outcome.succeeded")
+              : $t("arenaEndo.outcome.aborted")}
+          </span>
+          <span
+            class="relative inline-flex h-7 w-7 items-center justify-center overflow-hidden rounded-full border {run.boosterDetectedLocal
+              ? 'border-accent/40 bg-accent/10 text-accent'
+              : 'border-border bg-bg-raised text-text-muted'}"
+            role="img"
+            aria-label="{$t('arenaEndo.booster')}: {run.boosterDetectedLocal
+              ? $t('arenaEndo.yes')
+              : $t('arenaEndo.no')}"
+            title="{$t('arenaEndo.booster')}: {run.boosterDetectedLocal
+              ? $t('arenaEndo.yes')
+              : $t('arenaEndo.no')}"
+          >
+            {#if modDropBoosterIcon}
+              <img
+                src={modDropBoosterIcon}
+                alt=""
+                class="h-5 w-5 object-contain {run.boosterDetectedLocal
+                  ? ''
+                  : 'opacity-45 grayscale'}"
+              />
+            {:else}
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z" />
+                <path d="M18 16l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z" />
+              </svg>
+            {/if}
+            {#if !run.boosterDetectedLocal}
+              <svg
+                class="pointer-events-none absolute inset-0 h-full w-full text-danger/80"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+              </svg>
+            {/if}
+          </span>
+        </div>
         <span class="text-xs text-text-muted">
-          {run.role} · {ARENA_ENDO_MODIFIER_LABELS[displayModifier]}{#if stratTag}
-            · {stratTag}{/if} · {run.outcome}{#if run.players && run.players.length > 0}
+          {run.role} · {ARENA_ENDO_MODIFIER_LABELS[
+            displayModifier
+          ]}{#if run.players && run.players.length > 0}
             · {run.players.join(", ")}{/if}
         </span>
       </div>
@@ -205,22 +273,22 @@
     </div>
   {/if}
 
-  <div class="grid grid-cols-6 gap-2.5 max-[1100px]:grid-cols-3 max-[640px]:grid-cols-2">
-    <ThemedPanel className="flex flex-col gap-0.5 p-3">
-      <span class="text-[0.65rem] uppercase tracking-wide text-text-muted">
+  <div class="grid grid-cols-4 gap-1.5 max-[900px]:grid-cols-2">
+    <ThemedPanel className="flex items-center justify-between gap-2 px-2.5 py-1">
+      <span class="text-[0.6rem] uppercase tracking-wide text-text-muted">
         {$t("arenaEndo.col.duration")}
       </span>
-      <span class="font-display text-lg font-semibold text-text-primary">
+      <span class="font-display text-sm font-semibold leading-none text-text-primary">
         {formatArenaDuration(run.durationSec)}
       </span>
     </ThemedPanel>
 
-    <ThemedPanel className="flex flex-col gap-0.5 p-3">
-      <span class="text-[0.65rem] uppercase tracking-wide text-text-muted">
+    <ThemedPanel className="flex items-center justify-between gap-2 px-2.5 py-1">
+      <span class="text-[0.6rem] uppercase tracking-wide text-text-muted">
         {$t("arenaEndo.col.modifier")}
       </span>
       <span
-        class="font-display text-lg font-semibold {displayModifier === 'TE'
+        class="font-display text-sm font-semibold leading-none {displayModifier === 'TE'
           ? 'text-info'
           : displayModifier === 'RAD'
             ? 'text-warning'
@@ -233,70 +301,95 @@
       </span>
     </ThemedPanel>
 
-    <ThemedPanel className="flex flex-col gap-0.5 p-3">
-      <span class="text-[0.65rem] uppercase tracking-wide text-text-muted">
-        {$t("arenaEndo.col.outcome")}
-      </span>
-      <span
-        class="font-display text-lg font-semibold {run.outcome === 'SUCCEEDED'
-          ? 'text-success'
-          : 'text-danger'}"
-      >
-        {run.outcome === "SUCCEEDED"
-          ? $t("arenaEndo.outcome.succeeded")
-          : $t("arenaEndo.outcome.aborted")}
-      </span>
-    </ThemedPanel>
-
-    <ThemedPanel className="flex flex-col gap-0.5 p-3">
-      <span class="text-[0.65rem] uppercase tracking-wide text-text-muted">
-        {$t("arenaEndo.booster")}
-      </span>
-      <span class="font-display text-lg font-semibold text-text-primary">
-        {run.boosterDetectedLocal ? $t("arenaEndo.yes") : $t("arenaEndo.no")}
-      </span>
-    </ThemedPanel>
-
-    <ThemedPanel className="flex flex-col gap-0.5 p-3">
-      <span
-        class="cursor-help text-[0.65rem] uppercase tracking-wide text-text-muted"
-        title={$t("arenaEndo.expectedEndoHint")}
-      >
-        {$t("arenaEndo.expectedEndo")}
-      </span>
-      <span class="font-display text-lg font-semibold text-text-primary">
-        {expectedEndo ? `≈${expectedEndo.expected.toLocaleString($locale)}` : "—"}
-      </span>
-      {#if expectedEndo}
-        <span class="text-[0.7rem] text-text-muted">
-          {expectedEndo.low.toLocaleString($locale)}–{expectedEndo.high.toLocaleString($locale)}
-          {#if expectedEndo.deltaPct !== null}
-            <span class="ml-1 {expectedEndo.deltaPct >= 0 ? 'text-success' : 'text-danger'}">
-              {expectedEndo.deltaPct >= 0 ? "+" : ""}{expectedEndo.deltaPct}%
-            </span>
-          {/if}
+    <ThemedPanel className="flex items-center justify-between gap-2 px-2.5 py-1">
+      <div class="flex items-center gap-1">
+        <span
+          class="cursor-help text-[0.6rem] uppercase tracking-wide text-text-muted"
+          title={$t("arenaEndo.expectedEndoHint")}
+        >
+          {$t("arenaEndo.expectedEndo")}
         </span>
-      {/if}
+        <button
+          type="button"
+          data-arena-expected-endo-info
+          aria-label={$t("arenaEndo.expectedEndoInfoTitle")}
+          title={$t("arenaEndo.expectedEndoInfoTitle")}
+          class="flex h-3.5 w-3.5 cursor-pointer items-center justify-center rounded-full border border-border text-[0.55rem] font-semibold text-text-muted transition-colors hover:border-accent hover:text-accent"
+          onclick={() => (expectedEndoInfoOpen = true)}
+        >
+          ?
+        </button>
+      </div>
+      <div class="flex items-baseline gap-1.5">
+        <span class="font-display text-sm font-semibold leading-none text-text-primary">
+          {expectedEndo ? `≈${expectedEndo.expected.toLocaleString($locale)}` : "—"}
+        </span>
+        {#if expectedEndo}
+          <span class="text-[0.6rem] leading-none text-text-muted">
+            {expectedEndo.low.toLocaleString($locale)}–{expectedEndo.high.toLocaleString($locale)}
+            {#if expectedEndo.deltaPct !== null}
+              <span class="ml-0.5 {expectedEndo.deltaPct >= 0 ? 'text-success' : 'text-danger'}">
+                {expectedEndo.deltaPct >= 0 ? "+" : ""}{expectedEndo.deltaPct}%
+              </span>
+            {/if}
+          </span>
+        {/if}
+      </div>
     </ThemedPanel>
 
-    <ThemedPanel className="flex flex-col gap-0.5 p-3">
-      <span class="text-[0.65rem] uppercase tracking-wide text-text-muted">
+    <ThemedPanel className="flex items-center justify-between gap-2 px-2.5 py-1">
+      <span class="text-[0.6rem] uppercase tracking-wide text-text-muted">
         {$t("arenaEndo.col.endo")}
       </span>
-      <span class="font-display text-lg font-semibold text-accent">
-        {run.ocr?.endoTotal !== undefined ? run.ocr.endoTotal.toLocaleString($locale) : "—"}
-      </span>
-      {#if benchmark && benchmark.sampleSize >= 2}
-        <span class="text-[0.7rem] text-text-muted">
-          {$t("arenaEndo.benchmark", {
-            median: benchmark.medianEndo.toLocaleString($locale),
-            pct: String(benchmark.percentile),
-            n: String(benchmark.sampleSize),
-          })}
+      <div class="flex items-baseline gap-1.5">
+        <span class="font-display text-sm font-semibold leading-none text-accent">
+          {run.ocr?.endoTotal !== undefined ? run.ocr.endoTotal.toLocaleString($locale) : "—"}
         </span>
-      {/if}
+        {#if benchmark && benchmark.sampleSize >= 2}
+          <span class="text-[0.6rem] leading-none text-text-muted">
+            {$t("arenaEndo.benchmark", {
+              median: benchmark.medianEndo.toLocaleString($locale),
+              pct: String(benchmark.percentile),
+              n: String(benchmark.sampleSize),
+            })}
+          </span>
+        {/if}
+      </div>
     </ThemedPanel>
   </div>
+
+  {#if run.deaths.length > 0}
+    <ThemedPanel className="flex flex-col gap-1.5 px-3 py-2">
+      <h3
+        class="m-0 font-display text-xs font-semibold uppercase tracking-wide text-text-primary"
+        data-arena-deaths
+      >
+        {$t("arenaEndo.deathsTitle", { count: String(run.deaths.length) })}
+      </h3>
+      <div class="overflow-x-auto">
+        <table class="w-full border-collapse text-left text-xs">
+          <thead>
+            <tr class="border-b border-border-subtle uppercase text-text-muted">
+              <th class="px-2 py-1 text-right">Time</th>
+              <th class="px-2 py-1">Victim</th>
+              <th class="px-2 py-1">Killer</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each run.deaths as death, i (`${i}-${death.tsSec}`)}
+              <tr class="border-b border-border-subtle/50">
+                <td class="px-2 py-1 text-right font-mono text-text-secondary">
+                  {death.tsSec.toFixed(1)}s
+                </td>
+                <td class="px-2 py-1 text-text-primary">{death.victim}</td>
+                <td class="px-2 py-1 text-text-secondary">{death.killer}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </ThemedPanel>
+  {/if}
 
   <ThemedPanel className="flex flex-wrap items-end gap-3 p-3">
     <label class="flex flex-col gap-1 text-xs text-text-secondary">
@@ -357,17 +450,6 @@
       </select>
     </label>
 
-    <label class="flex flex-col gap-1 text-xs text-text-secondary">
-      <span>{$t("arenaEndo.styleLabel")}</span>
-      <input
-        type="text"
-        maxlength="48"
-        bind:value={styleDraft}
-        placeholder={stratTag || $t("arenaEndo.stylePlaceholder")}
-        class="h-8 w-44 rounded border border-border bg-bg-surface px-2 text-sm text-text-primary outline-none focus:border-accent-dim"
-      />
-    </label>
-
     <ThemedButton disabled={busy} onClick={() => void saveAnnotations()}>
       {$t("common.save")}
     </ThemedButton>
@@ -382,9 +464,21 @@
   {#if run.spawns}
     <ThemedPanel className="flex flex-col gap-2.5 p-3">
       <div class="flex flex-wrap items-center justify-between gap-2" data-arena-spawns>
-        <h3 class="m-0 font-display text-sm font-semibold text-text-primary">
-          {$t("arenaEndo.spawnsTitle")}
-        </h3>
+        <div class="flex items-center gap-1.5">
+          <h3 class="m-0 font-display text-sm font-semibold text-text-primary">
+            {$t("arenaEndo.spawnsTitle")}
+          </h3>
+          <button
+            type="button"
+            data-arena-spawns-info
+            aria-label={$t("arenaEndo.spawnsInfoTitle")}
+            title={$t("arenaEndo.spawnsInfoTitle")}
+            class="flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-border text-[0.65rem] font-semibold text-text-muted transition-colors hover:border-accent hover:text-accent"
+            onclick={() => (spawnsInfoOpen = true)}
+          >
+            ?
+          </button>
+        </div>
         <div class="flex flex-wrap items-center gap-1.5 text-[0.7rem]">
           <span
             class="cursor-help rounded border border-border px-1.5 py-0.5 text-text-secondary"
@@ -484,7 +578,7 @@
                 <td class="whitespace-nowrap px-2 py-1.5 text-center">
                   {#if wave.killSpreadSec == null}
                     <span class="text-text-muted">—</span>
-                  {:else if wave.killSpreadSec <= 0.15}
+                  {:else if wave.killSpreadSec < 0.6}
                     <span
                       class="rounded border border-success/40 bg-success/10 px-1.5 py-0.5 text-[0.65rem] font-semibold text-success"
                     >
@@ -522,7 +616,10 @@
       {/if}
       <div class="flex flex-wrap gap-1.5 text-xs">
         <span class="rounded border border-border px-2 py-0.5 text-text-secondary">
-          Despoil: <strong class="text-text-primary">{run.loadoutAudit.despoilCount}</strong>
+          Despoil:
+          <strong class="text-text-primary">
+            {run.loadoutAudit.despoilCount > 0 ? $t("arenaEndo.yes") : $t("arenaEndo.no")}
+          </strong>
         </span>
         <span class="rounded border border-border px-2 py-0.5 text-text-secondary">
           Arcane Grace:
@@ -543,13 +640,17 @@
         <span class="rounded border border-border px-2 py-0.5 text-text-secondary">
           Prisma Skana:
           <strong class="text-text-primary">
-            {run.loadoutAudit.hasPrismaSkana ? $t("arenaEndo.yes") : $t("arenaEndo.no")}
+            {run.loadoutAudit.hasPrismaSkana
+              ? `${$t("arenaEndo.yes")}${run.loadoutAudit.frameWeapons?.prismaSkana ? ` (${run.loadoutAudit.frameWeapons.prismaSkana})` : ""}`
+              : $t("arenaEndo.no")}
           </strong>
         </span>
         <span class="rounded border border-border px-2 py-0.5 text-text-secondary">
           Akarius + Ripkas:
           <strong class="text-text-primary">
-            {run.loadoutAudit.hasAkariusRipkas ? $t("arenaEndo.yes") : $t("arenaEndo.no")}
+            {run.loadoutAudit.hasAkariusRipkas
+              ? `${$t("arenaEndo.yes")}${run.loadoutAudit.frameWeapons?.akariusRipkas ? ` (${run.loadoutAudit.frameWeapons.akariusRipkas})` : ""}`
+              : $t("arenaEndo.no")}
           </strong>
         </span>
         <span class="rounded border border-border px-2 py-0.5 text-text-secondary">
@@ -619,42 +720,6 @@
     </ThemedPanel>
   {/if}
 
-  {#if run.deaths.length > 0}
-    <ThemedPanel className="flex flex-col gap-2 p-3">
-      <h3 class="m-0 font-display text-sm font-semibold text-text-primary" data-arena-deaths>
-        {$t("arenaEndo.deathsTitle", { count: String(run.deaths.length) })}
-      </h3>
-      <div class="overflow-x-auto">
-        <table class="w-full border-collapse text-left text-xs">
-          <thead>
-            <tr class="border-b border-border-subtle uppercase text-text-muted">
-              <th class="px-2 py-1.5 text-right">Time</th>
-              <th class="px-2 py-1.5">Victim</th>
-              <th class="px-2 py-1.5">Killer</th>
-              <th class="px-2 py-1.5">Weapon</th>
-              <th class="px-2 py-1.5 text-right">Damage</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each run.deaths as death, i (`${i}-${death.tsSec}`)}
-              <tr class="border-b border-border-subtle/50">
-                <td class="px-2 py-1.5 text-right font-mono text-text-secondary">
-                  {death.tsSec.toFixed(1)}s
-                </td>
-                <td class="px-2 py-1.5 text-text-primary">{death.victim}</td>
-                <td class="px-2 py-1.5 text-text-secondary">{death.killer}</td>
-                <td class="px-2 py-1.5 text-text-muted">{death.weapon}</td>
-                <td class="px-2 py-1.5 text-right font-mono text-danger">
-                  {death.damage.toLocaleString($locale)} / {death.maxDamage.toLocaleString($locale)}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    </ThemedPanel>
-  {/if}
-
   <ThemedPanel className="flex flex-col gap-2 p-3">
     <label class="flex flex-col gap-1 text-xs text-text-secondary">
       <span>{$t("arenaEndo.col.tags")}</span>
@@ -712,6 +777,82 @@
         </ul>
         <div class="flex justify-end">
           <ThemedButton onClick={() => (primerInfoOpen = false)}>{$t("common.close")}</ThemedButton>
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  {#if spawnsInfoOpen}
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        class="fixed inset-0 cursor-default border-0 bg-bg-deep/75"
+        aria-label={$t("common.close")}
+        onclick={() => (spawnsInfoOpen = false)}
+      ></button>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="arena-spawns-info-title"
+        class="relative z-10 flex w-full max-w-lg flex-col gap-3 rounded-[var(--radius-md)] border border-border bg-bg-surface p-4 shadow-xl"
+      >
+        <h3
+          id="arena-spawns-info-title"
+          class="m-0 font-display text-base font-semibold text-text-primary"
+        >
+          {$t("arenaEndo.spawnsInfoTitle")}
+        </h3>
+        <ul class="m-0 flex flex-col gap-1.5 pl-4 text-xs leading-relaxed text-text-secondary">
+          <li>{$t("arenaEndo.spawnsInfoStart")}</li>
+          <li>{$t("arenaEndo.spawnsInfoTtk")}</li>
+          <li>{$t("arenaEndo.spawnsInfoTrueTtk")}</li>
+          <li>{$t("arenaEndo.spawnsInfoKill")}</li>
+          <li>{$t("arenaEndo.spawnsInfoDisrupted")}</li>
+          <li>{$t("arenaEndo.spawnsInfoAddRisk")}</li>
+        </ul>
+        <div class="flex justify-end">
+          <ThemedButton onClick={() => (spawnsInfoOpen = false)}>{$t("common.close")}</ThemedButton>
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  {#if expectedEndoInfoOpen}
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        class="fixed inset-0 cursor-default border-0 bg-bg-deep/75"
+        aria-label={$t("common.close")}
+        onclick={() => (expectedEndoInfoOpen = false)}
+      ></button>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="arena-expected-endo-info-title"
+        class="relative z-10 flex w-full max-w-lg flex-col gap-3 rounded-[var(--radius-md)] border border-border bg-bg-surface p-4 shadow-xl"
+      >
+        <h3
+          id="arena-expected-endo-info-title"
+          class="m-0 font-display text-base font-semibold text-text-primary"
+        >
+          {$t("arenaEndo.expectedEndoInfoTitle")}
+        </h3>
+        <p
+          class="m-0 rounded border border-border bg-bg-raised px-2.5 py-2 font-mono text-xs text-text-primary"
+        >
+          Expected = effectiveKills × lootMultiplier × endoPerRoll
+        </p>
+        <ul class="m-0 flex flex-col gap-1.5 pl-4 text-xs leading-relaxed text-text-secondary">
+          <li>{$t("arenaEndo.expectedEndoInfoKills")}</li>
+          <li>{$t("arenaEndo.expectedEndoInfoLoot")}</li>
+          <li>{$t("arenaEndo.expectedEndoInfoParts")}</li>
+          <li>{$t("arenaEndo.expectedEndoInfoRoll")}</li>
+          <li>{$t("arenaEndo.expectedEndoInfoRange")}</li>
+        </ul>
+        <div class="flex justify-end">
+          <ThemedButton onClick={() => (expectedEndoInfoOpen = false)}
+            >{$t("common.close")}</ThemedButton
+          >
         </div>
       </div>
     </div>
