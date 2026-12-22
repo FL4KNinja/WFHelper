@@ -7,6 +7,7 @@ export const VIEW_NAMES = [
   "inventory",
   "foundry",
   "mastery",
+  "goals",
   "stats",
   "world",
   "syndicates",

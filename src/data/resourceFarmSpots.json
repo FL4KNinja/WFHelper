@@ -1,0 +1,170 @@
+{
+  "/Lotus/Types/Items/MiscItems/Cryotic": [
+    {
+      "place": "Kiliken, Venus (Corpus excavation)",
+      "method": "Keep three excavators running. Each finished excavator pays 100 Cryotic, so only a Resource Booster helps; drop chance does not. Ospreys add Oxium.",
+      "style": "meta"
+    },
+    {
+      "place": "Hieracon, Pluto (Infested Dark Sector excavation)",
+      "method": "Infested are easy on the excavators. Plastids, Rubedo and Morphics drop on the side.",
+      "style": "casual"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/Plastids": [
+    {
+      "place": "Ophelia, Uranus (survival)",
+      "method": "Steel Path with Nekros Desecrate or Khora Pilfering Strangledome. Polymer Bundle and Tellurium come along.",
+      "style": "meta"
+    },
+    {
+      "place": "Titan, Saturn (survival)",
+      "method": "Nano Spores and Orokin Cells drop alongside.",
+      "style": "casual"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/PolymerBundle": [
+    {
+      "place": "Ophelia, Uranus (survival)",
+      "method": "Same run as Plastids; camp a chokepoint with a loot frame.",
+      "style": "meta"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/Tellurium": [
+    {
+      "place": "Ophelia, Uranus (survival)",
+      "method": "Rare drop in the Uranus Sealab tileset. Nekros and Nova together speed it up a lot.",
+      "style": "meta"
+    },
+    {
+      "place": "Archwing and Railjack missions",
+      "method": "Rare drop in both.",
+      "style": "casual"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/Nanospores": [
+    {
+      "place": "Titan, Saturn (survival)",
+      "method": "Steel Path with a loot frame. Plastids and Orokin Cells drop on the side.",
+      "style": "meta"
+    },
+    {
+      "place": "Zabala, Eris (survival)",
+      "method": "Infested; Mutagen Samples and Neurodes drop alongside.",
+      "style": "casual"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/OrokinCell": [
+    {
+      "place": "Gabii, Ceres (survival)",
+      "method": "Rare drop. Steel Path doubles drop chance; Alloy Plate and Circuits come along.",
+      "style": "meta"
+    },
+    {
+      "place": "Titan, Saturn (survival)",
+      "method": "Rare drop alongside Nano Spores and Plastids.",
+      "style": "casual"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/Ferrite": [
+    {
+      "place": "Mot, Void (survival)",
+      "method": "Steel Path with a loot frame. Rubedo, Alloy Plate and Argon Crystal drop too.",
+      "style": "meta"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/Salvage": [
+    {
+      "place": "Selkie, Sedna (survival)",
+      "method": "Rubedo and Alloy Plate drop on the side.",
+      "style": "meta"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/Rubedo": [
+    {
+      "place": "Mot, Void (survival)",
+      "method": "Farmed alongside Ferrite.",
+      "style": "meta"
+    },
+    {
+      "place": "Selkie, Sedna (survival)",
+      "method": "Farmed alongside Salvage.",
+      "style": "casual"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/AlloyPlate": [
+    {
+      "place": "Gabii, Ceres (survival)",
+      "method": "Drops with Circuits and Orokin Cells.",
+      "style": "meta"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/Circuits": [
+    {
+      "place": "Gabii, Ceres (survival)",
+      "method": "Drops with Alloy Plate and Orokin Cells.",
+      "style": "meta"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/OxiumAlloy": [
+    {
+      "place": "Io, Jupiter (Corpus defense)",
+      "method": "Only Oxium Ospreys drop it, and they always do. They show up in the first waves of Corpus defense.",
+      "style": "meta"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/ConcentratedGas": [
+    {
+      "place": "Io, Jupiter (Corpus defense)",
+      "method": "Jupiter drop; Oxium and Neural Sensors come along.",
+      "style": "meta"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/Morphic": [
+    {
+      "place": "Wahiba, Mars (survival)",
+      "method": "Rare Mars drop; Gallium and Salvage come along.",
+      "style": "meta"
+    }
+  ],
+  "/Lotus/Types/Items/Research/BioFragment": [
+    {
+      "place": "Zabala, Eris (survival)",
+      "method": "Infested drop; Nano Spores and Neurodes come along.",
+      "style": "meta"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/Neurode": [
+    {
+      "place": "Zabala, Eris (survival)",
+      "method": "Rare Eris drop alongside Mutagen Samples.",
+      "style": "meta"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/NeuralSensor": [
+    {
+      "place": "Io, Jupiter (Corpus defense)",
+      "method": "Rare Jupiter drop.",
+      "style": "meta"
+    },
+    {
+      "place": "Taveuni, Kuva Fortress (survival)",
+      "method": "Rare drop alongside Salvage and Circuits.",
+      "style": "casual"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/Gallium": [
+    {
+      "place": "Wahiba, Mars (survival)",
+      "method": "Rare Mars drop alongside Morphics.",
+      "style": "meta"
+    }
+  ],
+  "/Lotus/Types/Items/MiscItems/ArgonCrystal": [
+    {
+      "place": "Mot, Void (survival)",
+      "method": "Decays daily, so farm it on the day you build.",
+      "style": "meta"
+    }
+  ]
+}
