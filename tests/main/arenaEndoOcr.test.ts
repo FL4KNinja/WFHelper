@@ -139,4 +139,34 @@ describe("parseArenaEndoFromStructuredOcr", () => {
       height: 56,
     });
   });
+
+  it("extracts Endo on 3440x1440 21:9 100% layout with truncated ndo label", () => {
+    const res = makeResult([
+      [makeWord("IMPORTANCE", 1289, 75, 186, 22)],
+      [makeWord("9,400", 126, 135, 71, 26), makeWord("4,160", 365, 135, 72, 26)],
+      [makeWord("ndo", 401, 317, 45, 24)],
+    ]);
+    expect(parseArenaEndoFromStructuredOcr(res)).toEqual({ endoTotal: 4160 });
+  });
+
+  it("extracts Endo on 3440x1440 21:9 100% layout with accented Éndo label and extra row drops", () => {
+    const res = makeResult([
+      [makeWord("IMPORTANCE", 1289, 76, 186, 22)],
+      [
+        makeWord("28,800", 126, 136, 88, 26),
+        makeWord("4,420", 365, 136, 72, 26),
+        makeWord("500", 1080, 136, 42, 22),
+      ],
+      [makeWord("Éndo", 401, 318, 57, 24)],
+    ]);
+    expect(parseArenaEndoFromStructuredOcr(res)).toEqual({ endoTotal: 4420 });
+  });
+
+  it("falls back to IMPORTANCE row on 3440x1440 21:9 100% when 18,800 Credits drops leading digit", () => {
+    const res = makeResult([
+      [makeWord("IMPORTANCE", 1289, 76, 186, 22)],
+      [makeWord("8,800", 143, 136, 71, 26), makeWord("4,740", 365, 136, 72, 26)],
+    ]);
+    expect(parseArenaEndoFromStructuredOcr(res)).toEqual({ endoTotal: 4740 });
+  });
 });

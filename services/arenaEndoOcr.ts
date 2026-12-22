@@ -20,11 +20,11 @@ const ARENA_MODIFIER_CROP = {
   height: 0.2,
 } as const;
 
-/** Broad normalized EoM reward grid crop covering both 50% compact and 75% expanded layouts. */
+/** Broad normalized EoM reward grid crop covering 50% compact, 75% expanded, and 21:9 100% layouts. */
 const ARENA_EOM_REWARDS_CROP = {
-  x: 0.44,
+  x: 0.38,
   y: 0.16,
-  width: 0.54,
+  width: 0.6,
   height: 0.68,
 } as const;
 
