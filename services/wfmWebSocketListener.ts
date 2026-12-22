@@ -1,9 +1,15 @@
 import WebSocket from "ws";
 
 import { normalizeErrorMessage } from "../config/shared/errors";
+import type { WfmStatus } from "../config/shared/wfm";
 import { refreshWfmClearance } from "./wfmClient";
 import { withScope } from "./logger";
-import { createWfmWebSocket, parseWfmWsMessage, sendWfmWsMessage } from "./wfmWebSocketCommon";
+import {
+  WFM_WS_TIMEOUT_MS,
+  createWfmWebSocket,
+  parseWfmWsMessage,
+  sendWfmWsMessage,
+} from "./wfmWebSocketCommon";
 
 const log = withScope("wfmWebSocketListener");
 
@@ -15,6 +21,7 @@ const PING_INTERVAL_MS = 30_000;
 const MAX_SIGNIN_FAILURES = 3;
 
 let _active = false;
+let _authenticated = false;
 let _token: string | null = null;
 let _onEvent: ((type: string, payload: unknown) => void) | null = null;
 let _onAuthGiveUp: (() => void) | null = null;
@@ -25,6 +32,22 @@ let _signInFailures = 0;
 let _reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let _socket: WebSocket | null = null;
 let _pingTimer: ReturnType<typeof setInterval> | null = null;
+
+interface PendingStatusPush {
+  resolve: (value: { statusUntil: string | null }) => void;
+  reject: (err: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+const _pendingStatusPushes: PendingStatusPush[] = [];
+
+function _rejectPendingStatusPushes(message: string): void {
+  while (_pendingStatusPushes.length > 0) {
+    const pending = _pendingStatusPushes.shift()!;
+    clearTimeout(pending.timer);
+    pending.reject(new Error(message));
+  }
+}
 
 function _clearTimers(): void {
   if (_reconnectTimer) {
@@ -38,6 +61,8 @@ function _clearTimers(): void {
 }
 
 function _destroySocket(): void {
+  _authenticated = false;
+  _rejectPendingStatusPushes("WFM listener socket closed");
   if (!_socket) return;
   try {
     if (_socket.readyState === WebSocket.OPEN || _socket.readyState === WebSocket.CONNECTING) {
@@ -131,6 +156,12 @@ function _connect(token: string): void {
 
     if (route.endsWith(":error")) {
       log.warn("[WFMListener] Server error:", route, JSON.stringify(msg.payload));
+      if (route.includes("status/set") && _pendingStatusPushes.length > 0) {
+        const pending = _pendingStatusPushes.shift()!;
+        clearTimeout(pending.timer);
+        pending.reject(new Error(`WFM WS error: ${route} - ${JSON.stringify(msg.payload)}`));
+        return;
+      }
       if (route.includes("auth/signIn")) {
         _signInFailures++;
         if (_signInFailures >= MAX_SIGNIN_FAILURES) {
@@ -149,6 +180,7 @@ function _connect(token: string): void {
 
     if (route.includes("auth/signIn:ok")) {
       _signInFailures = 0;
+      _authenticated = true;
       // Backoff resets once the socket has held, not here: a server that
       // authenticates and then closes would otherwise reconnect every second.
       _clearStableTimer();
@@ -157,6 +189,14 @@ function _connect(token: string): void {
         _reconnectAttempt = 0;
       }, STABLE_AFTER_MS);
       log.info("[WFMListener] Authenticated, listening for events");
+      return;
+    }
+
+    if (route.includes("status/set:ok") && _pendingStatusPushes.length > 0) {
+      const pending = _pendingStatusPushes.shift()!;
+      clearTimeout(pending.timer);
+      const until = (msg.payload as { statusUntil?: unknown } | null)?.statusUntil;
+      pending.resolve({ statusUntil: typeof until === "string" ? until : null });
       return;
     }
 
@@ -170,11 +210,15 @@ function _connect(token: string): void {
   });
 
   socket.on("error", (err) => {
+    _authenticated = false;
+    _rejectPendingStatusPushes("WFM listener socket error");
     log.warn("[WFMListener] Socket error:", normalizeErrorMessage(err));
     reconnect();
   });
 
   socket.on("close", () => {
+    _authenticated = false;
+    _rejectPendingStatusPushes("WFM listener socket closed");
     if (_active) {
       log.info("[WFMListener] Socket closed, will reconnect");
       reconnect();
@@ -205,8 +249,41 @@ export function updateListenerToken(token: string): void {
   _token = token;
 }
 
+/** Send a status update directly over the open authenticated listener socket.
+ *  Returns `null` when the listener is not currently connected and authenticated. */
+export function sendStatusOnListener(
+  status: WfmStatus,
+  durationSeconds: number | null = null,
+): Promise<{ statusUntil: string | null } | null> {
+  if (!_active || !_authenticated || !_socket || _socket.readyState !== WebSocket.OPEN) {
+    return Promise.resolve(null);
+  }
+  const socket = _socket;
+  return new Promise((resolve, reject) => {
+    const pending: PendingStatusPush = {
+      resolve,
+      reject,
+      timer: setTimeout(() => {
+        const idx = _pendingStatusPushes.indexOf(pending);
+        if (idx >= 0) _pendingStatusPushes.splice(idx, 1);
+        reject(new Error("WFM listener status timeout"));
+      }, WFM_WS_TIMEOUT_MS),
+    };
+    _pendingStatusPushes.push(pending);
+    try {
+      sendWfmWsMessage(socket, "@wfm|cmd/status/set", { status, duration: durationSeconds });
+    } catch (err) {
+      const idx = _pendingStatusPushes.indexOf(pending);
+      if (idx >= 0) _pendingStatusPushes.splice(idx, 1);
+      clearTimeout(pending.timer);
+      reject(err instanceof Error ? err : new Error(normalizeErrorMessage(err)));
+    }
+  });
+}
+
 export function stopListening(): void {
   _active = false;
+  _authenticated = false;
   _token = null;
   _onEvent = null;
   _onAuthGiveUp = null;

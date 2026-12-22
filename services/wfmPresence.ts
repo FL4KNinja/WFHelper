@@ -225,7 +225,15 @@ function _wantedOverride(): PresenceOverride {
 async function _applyOverride(): Promise<void> {
   if (!wfmSession.getToken()) return;
   const wanted = _wantedOverride();
-  if (wanted === _override) return;
+  if (wanted === _override) {
+    // A pending retry belonged to a transition we no longer want (e.g. returned from idle).
+    _clearPushRetry();
+    if (_pushError !== null) {
+      _pushError = null;
+      _emit();
+    }
+    return;
+  }
   const previous = _override;
 
   if (wanted === "auto") {
@@ -234,7 +242,7 @@ async function _applyOverride(): Promise<void> {
     if (!previous) _preOverrideStatus = _status === "ingame" ? null : _status;
     _override = "auto";
     log.info("[WFMPresence] Warframe running - setting status to ingame");
-    _settlePush(await _push("ingame", true), previous);
+    _settlePush(await _push("ingame", true), previous, wanted);
     return;
   }
 
@@ -244,7 +252,7 @@ async function _applyOverride(): Promise<void> {
     if (!previous) _preOverrideStatus = _status;
     _override = "away";
     log.info("[WFMPresence] Away - setting status to invisible");
-    _settlePush(await _push("invisible"), previous);
+    _settlePush(await _push("invisible"), previous, wanted);
     return;
   }
 
@@ -254,18 +262,22 @@ async function _applyOverride(): Promise<void> {
   log.info(`[WFMPresence] ${previous} status ended - restoring status to ${restore}`);
   const restored = await _push(restore);
   if ("ok" in restored && restored.ok) _preOverrideStatus = null;
-  _settlePush(restored, previous);
+  _settlePush(restored, previous, wanted);
 }
 
 /** A failed push keeps the old override and retries on its own: the game and
  *  idle polls only call in on an edge, so nothing else would try again. */
-function _settlePush(pushed: PushResult, previous: PresenceOverride): void {
+function _settlePush(
+  pushed: PushResult,
+  previous: PresenceOverride,
+  wanted: PresenceOverride,
+): void {
   // A manual pick took over mid-push: it owns the override and the retry now.
   if ("superseded" in pushed) return;
   if (!pushed.ok) {
     _override = previous;
     _pushError = pushed.reason ?? NOT_LOGGED_IN;
-    _schedulePushRetry();
+    _schedulePushRetry(wanted);
     _emit();
     return;
   }
@@ -275,19 +287,27 @@ function _settlePush(pushed: PushResult, previous: PresenceOverride): void {
 
 const NOT_LOGGED_IN = "Not logged in to Warframe.market.";
 const PUSH_RETRY_MS = 60_000;
+const AWAY_PUSH_RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000] as const;
+let _awayRetryAttempt = 0;
 let _pushRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
 function _clearPushRetry(): void {
   if (_pushRetryTimer) clearTimeout(_pushRetryTimer);
   _pushRetryTimer = null;
+  _awayRetryAttempt = 0;
 }
 
-function _schedulePushRetry(): void {
-  _clearPushRetry();
+function _schedulePushRetry(wanted: PresenceOverride): void {
+  if (_pushRetryTimer) clearTimeout(_pushRetryTimer);
+  const delayMs =
+    wanted === "away"
+      ? AWAY_PUSH_RETRY_DELAYS_MS[Math.min(_awayRetryAttempt, AWAY_PUSH_RETRY_DELAYS_MS.length - 1)]
+      : PUSH_RETRY_MS;
+  if (wanted === "away") _awayRetryAttempt += 1;
   _pushRetryTimer = setTimeout(() => {
     _pushRetryTimer = null;
     void _applyOverride();
-  }, PUSH_RETRY_MS);
+  }, delayMs);
   const timerRef = _pushRetryTimer as { unref?: () => void };
   if (typeof timerRef.unref === "function") timerRef.unref();
 }

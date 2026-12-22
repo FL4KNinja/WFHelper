@@ -42,8 +42,18 @@ function setPlatform(platform: string): void {
   Object.defineProperty(process, "platform", { value: platform, configurable: true });
 }
 
+const wsMock = vi.hoisted(() => ({
+  setStatusViaWebSocket: vi.fn(async () => ({ statusUntil: null as string | null })),
+  sendStatusOnListener: vi.fn(async () => null as { statusUntil: string | null } | null),
+}));
+
 vi.mock("../../services/wfmWebSocket", () => ({
-  setStatusViaWebSocket: vi.fn(async () => ({ statusUntil: null })),
+  setStatusViaWebSocket: wsMock.setStatusViaWebSocket,
+}));
+
+vi.mock("../../services/wfmWebSocketListener", () => ({
+  sendStatusOnListener: wsMock.sendStatusOnListener,
+  updateListenerToken: vi.fn(),
 }));
 
 const client = vi.hoisted(() => ({
@@ -364,5 +374,54 @@ describe("getMe", () => {
     client.requestV2.mockRejectedValueOnce(new Error("WFM request queue full"));
 
     await expect(session.getMe()).resolves.toBeNull();
+  });
+});
+
+describe("setStatus", () => {
+  beforeEach(() => {
+    wsMock.sendStatusOnListener.mockReset();
+    wsMock.setStatusViaWebSocket.mockReset();
+    wsMock.sendStatusOnListener.mockResolvedValue(null);
+    wsMock.setStatusViaWebSocket.mockResolvedValue({ statusUntil: null });
+  });
+
+  it("reuses the listener socket when available without opening a new socket", async () => {
+    const session = await signedInAs("Trade Partner");
+    wsMock.sendStatusOnListener.mockResolvedValueOnce({ statusUntil: "2026-12-22T22:00:00Z" });
+
+    await expect(session.setStatus("invisible", null)).resolves.toEqual({
+      status: "invisible",
+      statusUntil: "2026-12-22T22:00:00Z",
+    });
+    expect(wsMock.setStatusViaWebSocket).not.toHaveBeenCalled();
+  });
+
+  it("falls back to setStatusViaWebSocket when the listener is unavailable or drops", async () => {
+    const session = await signedInAs("Trade Partner");
+    wsMock.sendStatusOnListener.mockResolvedValueOnce(null);
+    wsMock.setStatusViaWebSocket.mockResolvedValueOnce({ statusUntil: null });
+    await expect(session.setStatus("invisible", null)).resolves.toEqual({
+      status: "invisible",
+      statusUntil: null,
+    });
+    expect(wsMock.setStatusViaWebSocket).toHaveBeenCalledTimes(1);
+
+    wsMock.sendStatusOnListener.mockRejectedValueOnce(new Error("WFM listener socket closed"));
+    wsMock.setStatusViaWebSocket.mockResolvedValueOnce({ statusUntil: null });
+    await expect(session.setStatus("invisible", null)).resolves.toEqual({
+      status: "invisible",
+      statusUntil: null,
+    });
+    expect(wsMock.setStatusViaWebSocket).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not fall back when the server explicitly rejected the status update", async () => {
+    const session = await signedInAs("Trade Partner");
+    wsMock.sendStatusOnListener.mockRejectedValueOnce(
+      new Error("WFM WS error: @wfm|cmd/status/set:error - {}"),
+    );
+
+    await expect(session.setStatus("invisible", null)).rejects.toThrow("WFM WS error:");
+    expect(wsMock.setStatusViaWebSocket).not.toHaveBeenCalled();
   });
 });

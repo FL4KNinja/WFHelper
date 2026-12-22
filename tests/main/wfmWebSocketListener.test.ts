@@ -25,6 +25,7 @@ class FakeSocket {
 const sockets: FakeSocket[] = [];
 
 vi.mock("../../services/wfmWebSocketCommon", () => ({
+  WFM_WS_TIMEOUT_MS: 15_000,
   createWfmWebSocket: vi.fn(() => {
     const socket = new FakeSocket();
     sockets.push(socket);
@@ -189,5 +190,59 @@ describe("wfmWebSocketListener token rotation", () => {
 
     expect(() => listener.updateListenerToken("second")).not.toThrow();
     expect(sockets).toHaveLength(1);
+  });
+});
+
+describe("wfmWebSocketListener sendStatusOnListener", () => {
+  it("returns null when the listener is not authenticated", async () => {
+    const listener = await freshListener();
+    await expect(listener.sendStatusOnListener("invisible")).resolves.toBeNull();
+
+    listener.startListening("token", vi.fn());
+    sockets[0].emit("open");
+    await expect(listener.sendStatusOnListener("invisible")).resolves.toBeNull();
+    listener.stopListening();
+  });
+
+  it("sends cmd/status/set on the authenticated socket and resolves statusUntil", async () => {
+    const listener = await freshListener();
+    const common = await import("../../services/wfmWebSocketCommon");
+    const send = vi.mocked(common.sendWfmWsMessage);
+    listener.startListening("token", vi.fn());
+    sockets[0].emit("open");
+    sockets[0].emit("message", { route: "cmd/auth/signIn:ok", payload: {} });
+    send.mockClear();
+
+    const pending = listener.sendStatusOnListener("invisible", null);
+    expect(send).toHaveBeenCalledWith(sockets[0], "@wfm|cmd/status/set", {
+      status: "invisible",
+      duration: null,
+    });
+    sockets[0].emit("message", {
+      route: "@wfm|cmd/status/set:ok",
+      payload: { statusUntil: "2026-12-22T22:00:00Z" },
+    });
+
+    await expect(pending).resolves.toEqual({ statusUntil: "2026-12-22T22:00:00Z" });
+    listener.stopListening();
+  });
+
+  it("rejects on status/set:error or socket close", async () => {
+    const listener = await freshListener();
+    listener.startListening("token", vi.fn());
+    sockets[0].emit("open");
+    sockets[0].emit("message", { route: "cmd/auth/signIn:ok", payload: {} });
+
+    const rejected = listener.sendStatusOnListener("invisible", null);
+    sockets[0].emit("message", {
+      route: "@wfm|cmd/status/set:error",
+      payload: { reason: "rate_limited" },
+    });
+    await expect(rejected).rejects.toThrow("WFM WS error:");
+
+    const dropped = listener.sendStatusOnListener("invisible", null);
+    sockets[0].emit("close");
+    await expect(dropped).rejects.toThrow("WFM listener socket closed");
+    listener.stopListening();
   });
 });
