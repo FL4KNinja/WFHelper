@@ -220,12 +220,14 @@
 
 {#snippet resourceName(uniqueName: string)}
   <span class="flex min-w-0 items-center gap-2">
-    <ItemImage
-      src={$itemDb[uniqueName]?.imageUrl ?? null}
-      alt={label(uniqueName)}
-      cls="h-6 w-6 shrink-0 object-contain"
-    />
-    <span class="truncate">{label(uniqueName)}</span>
+    <span class="flex h-6 w-6 shrink-0 items-center justify-center">
+      <ItemImage
+        src={$itemDb[uniqueName]?.imageUrl ?? null}
+        alt={label(uniqueName)}
+        cls="max-h-6 max-w-6 object-contain"
+      />
+    </span>
+    <span class="min-w-0 truncate" title={label(uniqueName)}>{label(uniqueName)}</span>
   </span>
 {/snippet}
 
@@ -383,7 +385,7 @@
             <tbody>
               {#each visibleRows as row (row.uniqueName)}
                 <tr class="border-t border-border align-middle" data-goal-row={row.uniqueName}>
-                  <td class="py-1.5 pr-3">{@render resourceName(row.uniqueName)}</td>
+                  <td class="min-w-[12rem] py-1.5 pr-3">{@render resourceName(row.uniqueName)}</td>
                   <td
                     class="py-1.5 pr-3 text-right tabular-nums {row.missing > 0
                       ? 'text-warning'
@@ -483,7 +485,8 @@
             <tbody>
               {#each result.refined.filter((craft) => craft.crafts > 0) as craft (craft.uniqueName)}
                 <tr class="border-t border-border">
-                  <td class="py-1.5 pr-3">{@render resourceName(craft.uniqueName)}</td>
+                  <td class="min-w-[12rem] py-1.5 pr-3">{@render resourceName(craft.uniqueName)}</td
+                  >
                   <td class="py-1.5 pr-3 text-right tabular-nums">{exact(craft.crafts, $locale)}</td
                   >
                   <td class="py-1.5 pr-3 text-right tabular-nums text-text-secondary"
@@ -510,9 +513,11 @@
           <p class="m-0 text-xs text-text-muted">{$t("goals.partsHint")}</p>
           <div class="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-x-4 gap-y-1 text-sm">
             {#each result.parts as part (part.uniqueName)}
-              <div class="flex items-center gap-2">
+              <div class="flex min-w-0 items-center gap-2">
                 {@render resourceName(part.uniqueName)}
-                <span class="ml-auto tabular-nums text-text-secondary">×{part.missing}</span>
+                <span class="ml-auto shrink-0 tabular-nums text-text-secondary"
+                  >×{part.missing}</span
+                >
               </div>
             {/each}
           </div>
