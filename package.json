@@ -246,7 +246,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "SunlessDantes",
+        "owner": "FL4KNinja",
         "repo": "WFHelper",
         "releaseType": "release"
       }
@@ -254,10 +254,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/SunlessDantes/WFHelper.git"
+    "url": "https://github.com/FL4KNinja/WFHelper.git"
   },
   "bugs": {
-    "url": "https://github.com/SunlessDantes/WFHelper/issues"
+    "url": "https://github.com/FL4KNinja/WFHelper/issues"
   },
-  "homepage": "https://github.com/SunlessDantes/WFHelper#readme"
+  "homepage": "https://github.com/FL4KNinja/WFHelper#readme"
 }
