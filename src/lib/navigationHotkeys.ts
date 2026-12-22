@@ -45,6 +45,7 @@ const SUBTABS_BY_VIEW: Record<SidebarViewName, readonly NavigationSubtabDef[]> =
     { key: "codex", labelKey: "mastery.viewCodex" },
     { key: "incarnon", labelKey: "mastery.viewIncarnon" },
   ],
+  goals: [],
   stats: [
     { key: "tracking", labelKey: "profile.tracking" },
     { key: "personal", labelKey: "profile.personal" },
