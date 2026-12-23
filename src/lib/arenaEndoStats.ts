@@ -165,11 +165,18 @@ export function arenaEndoSummaryStats(runs: readonly ArenaEndoRunRecord[]): Aren
   };
 }
 
+const NORMAL_EXECUTIONER_ENDO_PER_DROP = 57.236;
+const DHURNAM_ENDO_PER_DROP = 29.579;
+const BOOSTER_MOD_DROP_CHANCE = 0.8;
+const BASE_MOD_DROP_CHANCE = 0.4;
+const EOM_REWARD_EXPECTED_ENDO = 55;
+
 interface ArenaEndoExpectedResult {
   expected: number;
   low: number;
   high: number;
   effectiveKills: number;
+  dhurnamKills: number;
   deltaPct: number | null;
 }
 
@@ -181,16 +188,29 @@ export function estimateHostExpectedEndo(
 ): ArenaEndoExpectedResult | null {
   if (run.role !== "HOST" || run.outcome !== "SUCCEEDED") return null;
 
-  const effectiveKills = Math.max(0, 25 - (run.spawns?.minBuggedKills ?? 0));
+  const totalChamps = run.spawns?.totalChamps ?? 0;
+  const effectiveKills =
+    totalChamps > 0 ? totalChamps : Math.max(0, 25 - (run.spawns?.minBuggedKills ?? 0));
+  const rawDhurnam = (run.spawns?.waves ?? []).reduce(
+    (sum, wave) => sum + wave.archetypes.filter((archetype) => archetype === "Dhurnam").length,
+    0,
+  );
+  const dhurnamKills = Math.min(effectiveKills, rawDhurnam);
+  const normalKills = effectiveKills - dhurnamKills;
+
   const audit = run.loadoutAudit;
   const partsPerCorpse = audit?.khoraHasRipkas || audit?.hasReave ? 1.85 : 1.25;
   const lootMultiplier =
     1 +
     (audit?.pilferingDome ? 0.65 : 0) +
     ((audit?.despoilCount ?? 0) > 0 ? 0.54 * partsPerCorpse : 0);
-  const endoPerRoll = run.boosterDetectedLocal ? 54 : 27;
+  const modDropChance = run.boosterDetectedLocal ? BOOSTER_MOD_DROP_CHANCE : BASE_MOD_DROP_CHANCE;
 
-  const expected = Math.round(effectiveKills * lootMultiplier * endoPerRoll);
+  const enemyEndo =
+    (normalKills * NORMAL_EXECUTIONER_ENDO_PER_DROP + dhurnamKills * DHURNAM_ENDO_PER_DROP) *
+    modDropChance *
+    lootMultiplier;
+  const expected = Math.round(enemyEndo + EOM_REWARD_EXPECTED_ENDO);
   const low = Math.round(expected * 0.85);
   const high = Math.round(expected * 1.15);
   const deltaPct =
@@ -198,7 +218,7 @@ export function estimateHostExpectedEndo(
       ? Math.round(((run.ocr.endoTotal - expected) / expected) * 1000) / 10
       : null;
 
-  return { expected, low, high, effectiveKills, deltaPct };
+  return { expected, low, high, effectiveKills, dhurnamKills, deltaPct };
 }
 
 export function formatArenaDuration(seconds: number): string {

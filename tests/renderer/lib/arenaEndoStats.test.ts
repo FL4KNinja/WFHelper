@@ -154,34 +154,113 @@ describe("arenaEndoStats", () => {
     });
   });
 
-  it("estimates expected endo for completed host runs only", () => {
+  it("estimates expected endo for completed host runs using actual spawns, Dhurnam, and EoM reward EV", () => {
     expect(estimateHostExpectedEndo(makeRun("client", { role: "CLIENT" }))).toBeNull();
     expect(estimateHostExpectedEndo(makeRun("aborted", { outcome: "ABORTED" }))).toBeNull();
 
-    // Full meta: 25 kills * (1 + 0.65 + 0.54 * 1.85) * 54 = 3576.15 -> 3576
-    const meta = makeRun("meta", {
-      boosterDetectedLocal: true,
-      loadoutAudit: {
-        ...makeRun("meta").loadoutAudit!,
-        despoilCount: 2,
-        pilferingDome: true,
-        hasReave: true,
-      },
-      ocr: { endoTotal: 3934 },
+    const makeWave = (index: number, archetypes: string[]) => ({
+      index,
+      startSec: index * 10,
+      champCount: archetypes.length,
+      archetypes,
+      firstMonitoredTicking: 0,
+      estDeathSec: null,
+      ttkSec: null,
+      disrupted: false,
     });
-    expect(estimateHostExpectedEndo(meta)).toEqual({
-      expected: 3576,
-      low: Math.round(3576 * 0.85),
-      high: Math.round(3576 * 1.15),
+
+    const fullAudit = {
+      ...makeRun("audit").loadoutAudit!,
+      despoilCount: 2,
+      pilferingDome: true,
+      hasReave: true,
+    };
+
+    // 25 normal kills (20+5), full meta, booster: 25 * 57.236 * 0.8 * 2.649 + 55 = 3087.35 -> 3087
+    const nonRein25 = makeRun("25", {
+      mode: "NON_REIN",
+      boosterDetectedLocal: true,
+      spawns: { ...makeRun("25").spawns!, totalChamps: 25, waves: [] },
+      loadoutAudit: fullAudit,
+    });
+    expect(estimateHostExpectedEndo(nonRein25)).toEqual({
+      expected: 3087,
+      low: Math.round(3087 * 0.85),
+      high: Math.round(3087 * 1.15),
       effectiveKills: 25,
+      dhurnamKills: 0,
+      deltaPct: null,
+    });
+
+    // 29 normal kills (24+5), full meta, booster: 29 * 57.236 * 0.8 * 2.649 + 55 = 3572.53 -> 3573
+    const nonRein29 = makeRun("29", {
+      mode: "NON_REIN",
+      boosterDetectedLocal: true,
+      spawns: { ...makeRun("29").spawns!, totalChamps: 29, waves: [] },
+      loadoutAudit: fullAudit,
+    });
+    expect(estimateHostExpectedEndo(nonRein29)?.expected).toBe(3573);
+
+    // 32 normal kills (24+8 REIN), full meta, booster: 32 * 57.236 * 0.8 * 2.649 + 55 = 3936.41 -> 3936
+    const rein32 = makeRun("32", {
+      mode: "REIN",
+      boosterDetectedLocal: true,
+      spawns: { ...makeRun("32").spawns!, totalChamps: 32, waves: [] },
+      loadoutAudit: fullAudit,
+      ocr: { endoTotal: 4330 },
+    });
+    expect(estimateHostExpectedEndo(rein32)).toEqual({
+      expected: 3936,
+      low: Math.round(3936 * 0.85),
+      high: Math.round(3936 * 1.15),
+      effectiveKills: 32,
+      dhurnamKills: 0,
       deltaPct: 10,
     });
 
-    // No booster, no gore/Reave, 3 bugged kills: 22 * (1 + 0.65 + 0.54 * 1.25) * 27 = 1381.05 -> 1381
+    // 25 kills with 5 Dhurnam: (20 * 45.7888 + 5 * 23.6632) * 2.649 + 55 = 2794.31 -> 2794
+    const dhurnam25 = makeRun("dhurnam-25", {
+      mode: "NON_REIN",
+      boosterDetectedLocal: true,
+      spawns: {
+        ...makeRun("dhurnam-25").spawns!,
+        totalChamps: 25,
+        waves: [
+          makeWave(1, ["Dhurnam", "Zura", "Nok", "Gorth", "Reth"]),
+          makeWave(2, ["Dhurnam", "Dhurnam", "Dhurnam", "Dhurnam", "Garesh"]),
+        ],
+      },
+      loadoutAudit: fullAudit,
+    });
+    expect(estimateHostExpectedEndo(dhurnam25)).toMatchObject({
+      expected: 2794,
+      effectiveKills: 25,
+      dhurnamKills: 5,
+    });
+
+    // 32 REIN kills with 4 Dhurnam: (28 * 45.7888 + 4 * 23.6632) * 2.649 + 55 = 3701.98 -> 3702
+    const dhurnam32 = makeRun("dhurnam-32", {
+      mode: "REIN",
+      boosterDetectedLocal: true,
+      spawns: {
+        ...makeRun("dhurnam-32").spawns!,
+        totalChamps: 32,
+        waves: [makeWave(1, ["Dhurnam", "Dhurnam", "Dhurnam", "Dhurnam", "Zura", "Nok", "Gorth", "Reth"])],
+      },
+      loadoutAudit: fullAudit,
+    });
+    expect(estimateHostExpectedEndo(dhurnam32)).toMatchObject({
+      expected: 3702,
+      effectiveKills: 32,
+      dhurnamKills: 4,
+    });
+
+    // Add-bugged 22 kills, no booster, 1.25 parts: 22 * 57.236 * 0.4 * 2.325 + 55 = 1226.05 -> 1226
     const base = makeRun("base", {
       boosterDetectedLocal: false,
       spawns: {
         ...makeRun("base").spawns!,
+        totalChamps: 22,
         minBuggedKills: 3,
       },
       loadoutAudit: {
@@ -193,14 +272,15 @@ describe("arenaEndoStats", () => {
       },
     });
     expect(estimateHostExpectedEndo(base)).toEqual({
-      expected: 1381,
-      low: Math.round(1381 * 0.85),
-      high: Math.round(1381 * 1.15),
+      expected: 1226,
+      low: Math.round(1226 * 0.85),
+      high: Math.round(1226 * 1.15),
       effectiveKills: 22,
+      dhurnamKills: 0,
       deltaPct: null,
     });
 
-    // Khora with Ripkas (no Reave) uses 1.85 partsPerCorpse: 25 * (1 + 0.65 + 0.54 * 1.85) * 54 = 3576
+    // Khora with Ripkas (no Reave) uses 1.85 partsPerCorpse: 32 * 45.7888 * 2.649 + 55 = 3936
     const khoraRipkas = makeRun("khora-ripkas", {
       boosterDetectedLocal: true,
       loadoutAudit: {
@@ -212,9 +292,9 @@ describe("arenaEndoStats", () => {
         hasAkariusRipkas: false,
       },
     });
-    expect(estimateHostExpectedEndo(khoraRipkas)?.expected).toBe(3576);
+    expect(estimateHostExpectedEndo(khoraRipkas)?.expected).toBe(3936);
 
-    // Non-Khora with Akarius+Ripkas (no Reave, khoraHasRipkas false) uses 1.25: 25 * (1 + 0.65 + 0.54 * 1.25) * 54 = 3139
+    // Non-Khora with Akarius+Ripkas (no Reave, khoraHasRipkas false) uses 1.25: 32 * 45.7888 * 2.325 + 55 = 3462
     const nidusRipkas = makeRun("nidus-ripkas", {
       boosterDetectedLocal: true,
       loadoutAudit: {
@@ -226,6 +306,6 @@ describe("arenaEndoStats", () => {
         hasAkariusRipkas: true,
       },
     });
-    expect(estimateHostExpectedEndo(nidusRipkas)?.expected).toBe(3139);
+    expect(estimateHostExpectedEndo(nidusRipkas)?.expected).toBe(3462);
   });
 });
