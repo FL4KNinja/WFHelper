@@ -1,14 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { getDojoCatalog } from "../../../services/dojoCatalog";
-import { setGameLocale } from "../../../services/gameLocale";
-import * as itemDb from "../../../services/itemDatabase";
+import { getDojoCatalog } from "../../services/dojoCatalog";
+import { setGameLocale } from "../../services/gameLocale";
+import * as itemDb from "../../services/itemDatabase";
 import {
   ALL_SUBTAB_IDS,
   buildCatalogIndex,
   type SubtabId,
-} from "../../../src/lib/resourceGoals/taxonomy.js";
-import type { ItemDbEntry } from "../../../src/types/inventory.js";
+} from "../../src/lib/resourceGoals/taxonomy.js";
+import type { ItemDbEntry } from "../../src/types/inventory.js";
 
 beforeAll(() => {
   setGameLocale("en");
