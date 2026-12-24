@@ -3,8 +3,10 @@
   import ItemImage from "../ItemImage.svelte";
   import SearchBox from "../SearchBox.svelte";
   import SegmentedControl from "../SegmentedControl.svelte";
+  import SortControl from "../SortControl.svelte";
   import ThemedButton from "../ThemedButton.svelte";
   import ThemedPanel from "../ThemedPanel.svelte";
+  import type { SortDirection } from "../../types/filters.js";
   import { fallbackNameFromUniqueName } from "../../../config/shared/displayName.js";
   import { locale, tr as t } from "../../lib/i18n.js";
   import { itemLabel } from "../../lib/itemLabel.js";
@@ -61,8 +63,13 @@
     onInspectUniqueName,
   }: Props = $props();
 
+  type ResourceStatusFilter = "missing" | "ready" | "all";
+  type ResourceSortKey = "missing" | "target" | "needed" | "owned" | "coverage" | "name";
+
   let search = $state("");
-  let onlyMissing = $state(true);
+  let statusFilter = $state<ResourceStatusFilter>("missing");
+  let sortKey = $state<ResourceSortKey>("missing");
+  let sortDir = $state<SortDirection>("desc");
   let resourceQuery = $state("");
   let showSkipped = $state(false);
   const expandedUsedBy = new SvelteSet<string>();
@@ -88,14 +95,44 @@
     return map;
   });
 
+  function coveragePct(row: GoalRow): number {
+    if (row.target <= 0) return 100;
+    return Math.min(100, Math.round((row.owned / row.target) * 100));
+  }
+
   const visibleRows = $derived.by(() => {
     const query = search.trim().toLowerCase();
-    return rows.filter(
-      (row) =>
-        (!onlyMissing || row.missing > 0) &&
-        (!query || label(row.uniqueName).toLowerCase().includes(query)),
-    );
+    const filtered = rows.filter((row) => {
+      if (statusFilter === "missing" && row.missing <= 0) return false;
+      if (statusFilter === "ready" && row.missing > 0) return false;
+      if (query && !label(row.uniqueName).toLowerCase().includes(query)) return false;
+      return true;
+    });
+    const sign = sortDir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      if (sortKey === "name") return sign * label(a.uniqueName).localeCompare(label(b.uniqueName));
+      if (sortKey === "target") return sign * (a.target - b.target);
+      if (sortKey === "needed") return sign * (a.needed - b.needed);
+      if (sortKey === "owned") return sign * (a.owned - b.owned);
+      if (sortKey === "coverage") return sign * (coveragePct(a) - coveragePct(b));
+      return sign * (a.missing - b.missing);
+    });
   });
+
+  const statusOptions = $derived<Array<{ value: ResourceStatusFilter; label: string }>>([
+    { value: "missing", label: $t("goals.statusToFarm") },
+    { value: "ready", label: $t("common.ready") },
+    { value: "all", label: $t("common.all") },
+  ]);
+
+  const sortOptions = $derived<ReadonlyArray<readonly [ResourceSortKey, string]>>([
+    ["missing", $t("goals.colMissing")],
+    ["target", $t("goals.colTarget")],
+    ["needed", $t("goals.colNeeded")],
+    ["owned", $t("goals.colOwned")],
+    ["coverage", $t("goals.sortCoverage")],
+    ["name", $t("common.name")],
+  ]);
 
   const baseOptions = $derived<Array<{ value: GoalBase; label: string }>>([
     { value: "everything", label: $t("goals.baseEverything") },
@@ -236,18 +273,23 @@
   {/if}
 
   <ThemedPanel className="flex flex-col gap-3 p-4">
-    <div class="flex flex-wrap items-center gap-3">
+    <div class="view-sticky-filters flex flex-wrap items-center gap-3">
       <h3 class="m-0 font-display text-base font-semibold text-text-primary">
         {$t("nav.resources")}
       </h3>
-      <SearchBox bind:value={search} class="ml-auto w-64" />
-      <ThemedButton
-        size="compact"
-        active={onlyMissing}
-        onClick={() => (onlyMissing = !onlyMissing)}
-      >
-        {$t("goals.onlyMissing")}
-      </ThemedButton>
+      <SearchBox bind:value={search} class="ml-auto w-60" />
+      <SortControl
+        value={sortKey}
+        options={sortOptions}
+        direction={sortDir}
+        onSelect={(key) => (sortKey = key as ResourceSortKey)}
+        onToggleDirection={() => (sortDir = sortDir === "asc" ? "desc" : "asc")}
+      />
+      <SegmentedControl
+        value={statusFilter}
+        options={statusOptions}
+        onChange={(v) => (statusFilter = v)}
+      />
     </div>
 
     <div class="overflow-x-auto">
@@ -271,6 +313,17 @@
             <tr class="border-t border-border align-middle" data-goal-row={row.uniqueName}>
               <td class="min-w-[12rem] py-1.5 pr-3">
                 {@render resourceName(row.uniqueName)}
+                <div class="ml-8 mt-1 flex items-center gap-2">
+                  <div class="h-1 w-24 overflow-hidden rounded-full bg-bg-base">
+                    <div
+                      class="h-full rounded-full transition-[width] duration-200 {row.missing > 0
+                        ? 'bg-warning'
+                        : 'bg-success'}"
+                      style="width: {coveragePct(row)}%"
+                    ></div>
+                  </div>
+                  <span class="text-[11px] tabular-nums text-text-muted">{coveragePct(row)}%</span>
+                </div>
                 {#if usedBy.length > 0}
                   <button
                     type="button"

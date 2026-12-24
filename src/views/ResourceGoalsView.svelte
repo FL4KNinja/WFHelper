@@ -14,6 +14,7 @@
   import { confirmWithDialog } from "../lib/ipc.js";
   import { itemLabel } from "../lib/itemLabel.js";
   import { buildParsedItemFromDb } from "../lib/parsedItemFromDb.js";
+  import { readStorage, writeStorage } from "../lib/persistence.js";
   import {
     DEFAULT_CONFIG_ID,
     DOJO_SOLO_CONFIG_ID,
@@ -53,6 +54,7 @@
   import { dojoCatalog, ensureDojoCatalog } from "../stores/dojoCatalog.js";
   import { masteryData } from "../stores/mastery.js";
   import { activeItem } from "../stores/modals.js";
+  import { pendingSubtabNavigation } from "../stores/navigationHotkeys.js";
   import {
     activeGoalConfigId,
     deleteConfig,
@@ -74,13 +76,36 @@
   import { addToast } from "../stores/toasts.js";
 
   type GoalsTab = "resources" | "catalog" | "tree";
+  const TAB_STORAGE_KEY = "resourceGoals.tab";
+  const VALID_TABS: readonly GoalsTab[] = ["resources", "catalog", "tree"];
+  const RING_R = 48;
+  const RING_C = 2 * Math.PI * RING_R;
 
-  let activeTab = $state<GoalsTab>("resources");
+  function loadInitialTab(): GoalsTab {
+    const raw = readStorage(TAB_STORAGE_KEY);
+    return VALID_TABS.includes(raw as GoalsTab) ? (raw as GoalsTab) : "resources";
+  }
+
+  let activeTab = $state<GoalsTab>(loadInitialTab());
   let newName = $state("");
   let importInput = $state<HTMLInputElement | null>(null);
 
+  function selectTab(key: string): void {
+    const next: GoalsTab = VALID_TABS.includes(key as GoalsTab) ? (key as GoalsTab) : "resources";
+    activeTab = next;
+    writeStorage(TAB_STORAGE_KEY, next);
+  }
+
   onMount(() => {
     void ensureDojoCatalog();
+  });
+
+  $effect(() => {
+    if ($pendingSubtabNavigation?.view === "goals") {
+      const requested = $pendingSubtabNavigation.subtab;
+      pendingSubtabNavigation.set(null);
+      selectTab(requested);
+    }
   });
 
   const config = $derived(findConfig($resourceGoalConfigs, $activeGoalConfigId));
@@ -153,17 +178,23 @@
     return config.name;
   }
 
+  const readyCount = $derived(rows.filter((row) => row.missing <= 0).length);
+  const shortCount = $derived(rows.length - readyCount);
+  const readyPct = $derived(rows.length === 0 ? 100 : Math.round((readyCount / rows.length) * 100));
+  const activeRefinedCount = $derived(result.refined.filter((c) => c.crafts > 0).length);
+
   const summary = $derived<SummaryStripItem[]>([
     {
-      key: "items",
-      label: $t("goals.summaryItems"),
-      value: exact(result.costed, $locale),
+      key: "ready",
+      label: $t("common.ready"),
+      value: `${exact(readyCount, $locale)} / ${exact(rows.length, $locale)}`,
+      tone: "success",
     },
     {
       key: "short",
       label: $t("goals.summaryShort"),
-      value: exact(rows.filter((row) => row.missing > 0).length, $locale),
-      tone: "warning",
+      value: exact(shortCount, $locale),
+      tone: shortCount > 0 ? "warning" : "success",
     },
     {
       key: "credits",
@@ -174,6 +205,18 @@
         owned: exact(ownedCredits, $locale),
         total: exact(result.credits, $locale),
       }),
+    },
+    {
+      key: "items",
+      label: $t("goals.summaryItems"),
+      value: exact(result.costed, $locale),
+      ...(activeRefinedCount > 0
+        ? {
+            subtext: $t("goals.refinedSubtext", {
+              count: exact(activeRefinedCount, $locale),
+            }),
+          }
+        : {}),
     },
     {
       key: "skipped",
@@ -384,7 +427,7 @@
 </script>
 
 <section class="view active" data-resource-goals-view>
-  <div class="mx-auto flex w-full max-w-[1280px] flex-col gap-4 py-4">
+  <div class="flex w-full flex-col gap-4 py-4">
     <header class="view-header mb-0 flex-wrap items-end gap-3">
       <div class="flex flex-col gap-1">
         <h2>{$t("nav.resourceGoals")}</h2>
@@ -441,26 +484,59 @@
       </div>
     </header>
 
-    <div class="border-b border-border">
+    <div class="border-b border-border-subtle">
       <HeaderTabs
         options={tabOptions}
         activeKey={activeTab}
         tabAttribute="data-goals-tab"
         tabRole={true}
-        onSelect={(key) => (activeTab = key as GoalsTab)}
+        onSelect={selectTab}
       />
     </div>
 
     {#if !$masteryData && activeTab !== "catalog"}
       <ThemedPanel className="flex flex-wrap items-center gap-3 px-4 py-3">
         <p class="m-0 text-sm text-text-muted">{$t("goals.noInventory")}</p>
-        <ThemedButton size="compact" className="ml-auto" onClick={() => (activeTab = "catalog")}>
+        <ThemedButton size="compact" className="ml-auto" onClick={() => selectTab("catalog")}>
           {$t("goals.tabCatalog")}
         </ThemedButton>
       </ThemedPanel>
     {/if}
 
-    <SummaryStrip items={summary} />
+    <div class="flex flex-wrap items-center gap-4">
+      <div class="shrink-0" data-goals-progress-ring>
+        <svg class="h-[104px] w-[104px]" viewBox="0 0 120 120" aria-label={$t("goals.ringLabel")}>
+          <circle cx="60" cy="60" r={RING_R} fill="none" stroke="var(--border)" stroke-width="8" />
+          <circle
+            cx="60"
+            cy="60"
+            r={RING_R}
+            fill="none"
+            stroke="var(--accent-blue)"
+            stroke-width="8"
+            stroke-dasharray={RING_C}
+            stroke-dashoffset={RING_C * (1 - readyPct / 100)}
+            stroke-linecap="round"
+            transform="rotate(-90 60 60)"
+          />
+          <text
+            x="60"
+            y="56"
+            text-anchor="middle"
+            fill="var(--text-primary)"
+            font-size="22"
+            font-weight="700"
+            class="font-display">{readyPct}%</text
+          >
+          <text x="60" y="72" text-anchor="middle" fill="var(--text-muted)" font-size="10"
+            >{$t("common.ready")}</text
+          >
+        </svg>
+      </div>
+      <div class="min-w-0 flex-1">
+        <SummaryStrip items={summary} variant="grid" />
+      </div>
+    </div>
 
     {#if activeTab === "resources"}
       <ResourceTableTab

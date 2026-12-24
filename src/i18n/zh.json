@@ -3234,7 +3234,6 @@
   "goals.addResourceHint": "为不被任何制造使用的资源设定目标，例如 Helminth 储备。",
   "goals.searchResource": "查找资源...",
   "goals.defaultNote": "内置目标会制造所有你未精通且未拥有的物品。另存为新配置后，可按资源增加储备或选择物品。",
-  "goals.onlyMissing": "仅显示缺少",
   "goals.colResource": "资源",
   "goals.colMissing": "仍需收集",
   "goals.colTarget": "目标",
@@ -3379,5 +3378,9 @@
   "goals.importError.empty": "此文件中未找到有效配置。",
   "goals.exportedTableToast": "已导出资源表 JSON。",
   "goals.exportedConfigToast": "已导出配置 JSON。",
-  "goals.deleteConfirm": "确定删除追踪配置“{name}”吗？"
+  "goals.deleteConfirm": "确定删除追踪配置“{name}”吗？",
+  "goals.ringLabel": "就绪资源",
+  "goals.sortCoverage": "覆盖率",
+  "goals.refinedSubtext": "{count} 项精炼制造",
+  "goals.statusToFarm": "待收集"
 }
