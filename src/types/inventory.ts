@@ -77,9 +77,16 @@ export interface ItemDbEntry {
   masterable?: boolean;
   ducats?: number | null;
   recipe?: RecipeData;
+  /** Present when multiple ExportRecipes entries build the same resultType. */
+  recipeVariants?: RecipeData[];
   buildsProduct?: string;
   /** Building it does not consume the owned copy. */
   reusableBlueprint?: boolean;
+  /** Acquisition metadata stamped by the item database. */
+  marketBuyable?: true;
+  marketCredits?: number;
+  dojoResearch?: true;
+  dojoLab?: string;
   /** Mods only: rarity, set, slot and drop-source tags for the collection filters. */
   mod?: ModInfo;
   [key: string]: unknown;
@@ -130,10 +137,21 @@ export interface RawInventoryData {
   PendingRecipes?: RawInventoryEntry[];
   Recipes?: RawInventoryEntry[];
   MiscItems?: RawInventoryEntry[];
+  Consumables?: RawInventoryEntry[];
+  WeaponSkins?: RawInventoryEntry[];
+  Ships?: RawInventoryEntry[];
+  ShipDecorations?: RawInventoryEntry[];
+  Drones?: RawInventoryEntry[];
   LevelKeys?: RawInventoryEntry[];
+  QuestKeys?: RawInventoryEntry[];
+  FusionTreasures?: RawInventoryEntry[];
   RawUpgrades?: RawInventoryEntry[];
   Upgrades?: RawInventoryEntry[];
   Arcanes?: RawInventoryEntry[];
+  CrewShipWeapons?: RawInventoryEntry[];
+  CrewShipWeaponSkins?: RawInventoryEntry[];
+  DrifterMelee?: RawInventoryEntry[];
+  ActiveDojoColorResearch?: string;
   [key: string]: unknown;
 }
 
@@ -212,6 +230,8 @@ export interface FoundryBuildingItem {
   category: string;
   ingredients: RecipeIngredient[];
   buildPrice: number;
+  /** Units yielded when this pending build completes. */
+  num?: number;
 }
 
 export interface FoundryRecipeItem {

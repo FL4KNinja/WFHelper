@@ -7,4 +7,6 @@ export interface MarketAcquisition {
   marketCredits?: number;
   /** The blueprint is a clan dojo research project. */
   dojoResearch?: true;
+  /** Clan dojo lab that owns this research blueprint, when known. */
+  dojoLab?: string;
 }
