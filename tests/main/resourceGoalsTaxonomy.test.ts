@@ -37,9 +37,9 @@ describe("resource goals 39-subtab taxonomy", () => {
     const dojoItems = index.items.filter((i) => i.source === "dojo");
     const dojoLegacyCount = dojoItems.filter((i) => i.subtab === "6B").length;
     expect(dojoLegacyCount).toBe(24);
-    expect(
-      dojoItems.length + index.excludedDojoCount + dojo.colourCount + dojo.backdropCount,
-    ).toBe(3332);
+    expect(dojoItems.length + index.excludedDojoCount + dojo.colourCount + dojo.backdropCount).toBe(
+      3332,
+    );
 
     // Every single Misc (6A) item must match our disclosed list verbatim
     const miscNames = (index.bySubtab.get("6A") ?? []).map((i) => i.name).sort();

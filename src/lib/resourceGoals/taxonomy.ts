@@ -55,13 +55,13 @@ export type SubtabId =
   | "6A"
   | "6B";
 
-export interface CatalogDomainMeta {
+interface CatalogDomainMeta {
   id: CatalogDomainId;
   labelKey: string;
   subtabs: readonly SubtabId[];
 }
 
-export interface CatalogSubtabMeta {
+interface CatalogSubtabMeta {
   id: SubtabId;
   domain: CatalogDomainId;
   labelKey: string;
@@ -568,7 +568,10 @@ function classifyFoundrySubtab(
     entry.category === "Companion" ||
     entry.category === "Companions";
 
-  if (isGear && !/^\/Lotus\/Types\/Game\/KubrowPet\/(?:BlankTraitPrint|EggHatcher)/i.test(resultType)) {
+  if (
+    isGear &&
+    !/^\/Lotus\/Types\/Game\/KubrowPet\/(?:BlankTraitPrint|EggHatcher)/i.test(resultType)
+  ) {
     const isModularPath =
       /\/Ostron\/Melee\/Modular|\/SolarisUnited\/|\/InfestedMicroplanet\/Weapons\/Modular|\/OperatorAmplifiers\/|\/Hoverboard\/|\/MoaPetParts\/|\/ZanukaPetParts\/|\/InfestedPredasite|\/InfestedVulpaphyla/i.test(
         resultType,

@@ -1,6 +1,9 @@
 import { writable, derived } from "svelte/store";
 import { aggregateComponentOwnership } from "../../config/shared/componentOwnership.js";
-import { aggregatePendingOutputs, withoutFoundryPending } from "../../config/shared/foundryPending.js";
+import {
+  aggregatePendingOutputs,
+  withoutFoundryPending,
+} from "../../config/shared/foundryPending.js";
 import { parseInventory } from "../lib/inventory.js";
 import { parseFoundry } from "../lib/inventory/foundryResources.js";
 import { marketGameRefSet } from "../lib/marketNaming.js";

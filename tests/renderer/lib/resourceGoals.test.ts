@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONFIG,
   applyAdjustment,
-  configTargets,
   everythingTargets,
   goalRows,
   normalizeConfigs,
+  resolveConfigTargets,
   type ResourceGoalConfig,
 } from "../../../src/lib/resourceGoals/configs.js";
 import { farmSpotsFor } from "../../../src/lib/resourceGoals/farmSpots.js";
@@ -229,27 +229,52 @@ describe("computeRequirements", () => {
     });
 
     // Case 1: mastered=true, owned=1, consume -> reuse owned copy, 0 Ferrite
-    const c1 = computeRequirements([{ uniqueName: TWIN, count: 1 }], items, new Map([[PISTOL, 1]]), {
-      masteredSet: new Set([PISTOL]),
-      prerequisiteWeapons: "consume",
-    });
+    const c1 = computeRequirements(
+      [{ uniqueName: TWIN, count: 1 }],
+      items,
+      new Map([[PISTOL, 1]]),
+      {
+        masteredSet: new Set([PISTOL]),
+        prerequisiteWeapons: "consume",
+      },
+    );
     expect(row(c1, FERRITE)).toBeUndefined();
-    expect(c1.prerequisites[0]).toMatchObject({ mastered: true, owned: 1, consumed: 1, toCraft: 0 });
+    expect(c1.prerequisites[0]).toMatchObject({
+      mastered: true,
+      owned: 1,
+      consumed: 1,
+      toCraft: 0,
+    });
 
     // Case 2: mastered=true, owned=1, keep -> reserve 1 copy, craft 1 fresh (100 Ferrite)
-    const c2 = computeRequirements([{ uniqueName: TWIN, count: 1 }], items, new Map([[PISTOL, 1]]), {
-      masteredSet: new Set([PISTOL]),
-      prerequisiteWeapons: "keep",
-    });
+    const c2 = computeRequirements(
+      [{ uniqueName: TWIN, count: 1 }],
+      items,
+      new Map([[PISTOL, 1]]),
+      {
+        masteredSet: new Set([PISTOL]),
+        prerequisiteWeapons: "keep",
+      },
+    );
     expect(row(c2, FERRITE)?.needed).toBe(100);
-    expect(c2.prerequisites[0]).toMatchObject({ mastered: true, kept: true, consumed: 0, toCraft: 1 });
+    expect(c2.prerequisites[0]).toMatchObject({
+      mastered: true,
+      kept: true,
+      consumed: 0,
+      toCraft: 1,
+    });
 
     // Case 3: mastered=true, owned=1, consume + pinned Keep mine -> craft 1 fresh
-    const c3 = computeRequirements([{ uniqueName: TWIN, count: 1 }], items, new Map([[PISTOL, 1]]), {
-      masteredSet: new Set([PISTOL]),
-      prerequisiteWeapons: "consume",
-      keepWeaponIds: new Set([PISTOL]),
-    });
+    const c3 = computeRequirements(
+      [{ uniqueName: TWIN, count: 1 }],
+      items,
+      new Map([[PISTOL, 1]]),
+      {
+        masteredSet: new Set([PISTOL]),
+        prerequisiteWeapons: "consume",
+        keepWeaponIds: new Set([PISTOL]),
+      },
+    );
     expect(row(c3, FERRITE)?.needed).toBe(100);
 
     // Case 4: mastered=true, owned=0 (sold) -> MUST craft 1 fresh
@@ -260,12 +285,22 @@ describe("computeRequirements", () => {
     expect(row(c4, FERRITE)?.needed).toBe(100);
 
     // Case 5: mastered=false, owned=1 (unmastered copy held) -> MUST craft 1 fresh
-    const c5 = computeRequirements([{ uniqueName: TWIN, count: 1 }], items, new Map([[PISTOL, 1]]), {
-      masteredSet: new Set(),
-      prerequisiteWeapons: "consume",
-    });
+    const c5 = computeRequirements(
+      [{ uniqueName: TWIN, count: 1 }],
+      items,
+      new Map([[PISTOL, 1]]),
+      {
+        masteredSet: new Set(),
+        prerequisiteWeapons: "consume",
+      },
+    );
     expect(row(c5, FERRITE)?.needed).toBe(100);
-    expect(c5.prerequisites[0]).toMatchObject({ mastered: false, owned: 1, consumed: 0, toCraft: 1 });
+    expect(c5.prerequisites[0]).toMatchObject({
+      mastered: false,
+      owned: 1,
+      consumed: 0,
+      toCraft: 1,
+    });
   });
 
   it("pools standalone manual refined targets like Esher Devar with recursive demand", () => {
@@ -429,16 +464,33 @@ describe("resource goal configs", () => {
   });
 
   it("adds picked items on top of everything, or uses them alone", () => {
-    const everything = [{ uniqueName: "/a", count: 1 }];
     const items = [
       { uniqueName: "/a", count: 2 },
       { uniqueName: "/z", count: 1 },
     ];
-    expect(configTargets(custom({ items }), everything)).toEqual([
+    expect(
+      resolveConfigTargets(
+        custom({ items }),
+        null,
+        [{ uniqueName: "/a", status: "missing" }],
+        new Map(),
+        new Map(),
+        new Set(),
+      ),
+    ).toEqual([
       { uniqueName: "/a", count: 3 },
       { uniqueName: "/z", count: 1 },
     ]);
-    expect(configTargets(custom({ base: "items", items }), everything)).toEqual(items);
+    expect(
+      resolveConfigTargets(
+        custom({ base: "items", items }),
+        null,
+        [{ uniqueName: "/a", status: "missing" }],
+        new Map(),
+        new Map(),
+        new Set(),
+      ),
+    ).toEqual(items);
   });
 
   it("applies multiply, add and target adjustments, else the global multiplier", () => {
