@@ -45,6 +45,12 @@ test("resource goals tracks the default goal and a saved config with extra", asy
         Number((await ferrite.locator("td").nth(2).innerText()).replace(/[^\d]/g, "")),
       )
       .toBe(defaultTarget * 2);
+
+    await view.locator('[data-goals-tab="catalog"]').click();
+    await expect(view.locator("[data-catalog-tab]")).toBeVisible();
+
+    await view.locator('[data-goals-tab="tree"]').click();
+    await expect(view.locator("[data-crafting-tree-tab]")).toBeVisible();
   } finally {
     await closeElectronTestHarness(harness);
   }
