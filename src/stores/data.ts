@@ -1,6 +1,6 @@
 import { writable, derived } from "svelte/store";
 import { aggregateComponentOwnership } from "../../config/shared/componentOwnership.js";
-import { withoutFoundryPending } from "../../config/shared/foundryPending.js";
+import { aggregatePendingOutputs, withoutFoundryPending } from "../../config/shared/foundryPending.js";
 import { parseInventory } from "../lib/inventory.js";
 import { parseFoundry } from "../lib/inventory/foundryResources.js";
 import { marketGameRefSet } from "../lib/marketNaming.js";
@@ -36,6 +36,18 @@ export const componentOwnership = derived(
   usableInventory,
   ($inv): Map<string, number> => ($inv ? aggregateComponentOwnership($inv) : new Map()),
 );
+
+/** Product uniqueName -> units currently building in the foundry. */
+export const pendingCraftOutputs = derived(
+  [inventoryData, itemDb],
+  ([$inv, $db]): Map<string, number> => ($inv ? aggregatePendingOutputs($inv, $db) : new Map()),
+);
+
+/** Active dojo pigment research uniqueName from inventory, if present. */
+export const activeDojoColorResearch = derived(inventoryData, ($inv): string | null => {
+  const value = $inv?.ActiveDojoColorResearch;
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+});
 
 let _marketRefsWfmRef: WfmItemsLookup | null = null;
 let _marketRefsCache: ReadonlySet<string> = new Set();

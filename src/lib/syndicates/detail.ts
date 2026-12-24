@@ -196,8 +196,8 @@ export function ownedCount(inv: RawInventoryData | null, itemType: string): numb
   let counts = ownership.get(inv);
   if (!counts) {
     counts = aggregateComponentOwnership(inv);
-    // Additional Baro-style collections need quantities, not just set membership.
-    for (const key of ["RawUpgrades", "Upgrades", "FlavourItems", "LevelKeys", "Arcanes"]) {
+    // FlavourItems is not part of aggregateComponentOwnership yet.
+    for (const key of ["FlavourItems"]) {
       const rows = inv[key];
       if (!Array.isArray(rows)) continue;
       for (const row of rows as RawInventoryEntry[]) {
