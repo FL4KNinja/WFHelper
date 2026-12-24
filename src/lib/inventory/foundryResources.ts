@@ -4,6 +4,7 @@ import type {
   FoundryRecipeItem,
   ItemDbEntry,
   RawInventoryData,
+  RecipeData,
   RecipeIngredient,
   Resource,
 } from "../../types/inventory.js";
