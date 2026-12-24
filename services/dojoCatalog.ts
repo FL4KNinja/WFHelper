@@ -70,7 +70,8 @@ function mapIngredients(raw?: RawDojoIngredient[]): DojoCatalogIngredient[] {
   const out: DojoCatalogIngredient[] = [];
   for (const ing of raw) {
     if (typeof ing?.ItemType !== "string" || !ing.ItemType) continue;
-    const count = typeof ing.ItemCount === "number" && Number.isFinite(ing.ItemCount) ? ing.ItemCount : 1;
+    const count =
+      typeof ing.ItemCount === "number" && Number.isFinite(ing.ItemCount) ? ing.ItemCount : 1;
     out.push({ uniqueName: ing.ItemType, count });
   }
   return out;
@@ -134,10 +135,7 @@ export function getDojoCatalog(): DojoCatalogPayload {
 
   const raw = (readPepExport("ExportDojoRecipes") || {}) as RawDojoExport;
   const englishDict = (readPepDict("en") || {}) as Readonly<Record<string, string>>;
-  const recipes = (readPepExport("ExportRecipes") || {}) as Record<
-    string,
-    { resultType?: string }
-  >;
+  const recipes = (readPepExport("ExportRecipes") || {}) as Record<string, { resultType?: string }>;
   const localizing = isLocalizingNames();
 
   const colours = raw.colours || {};

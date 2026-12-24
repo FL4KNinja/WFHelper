@@ -3,6 +3,7 @@ import { BUILT_GEAR_COLLECTIONS } from "./gearCollections";
 interface InventoryItemWithType {
   ItemType?: unknown;
   ItemCount?: unknown;
+  Count?: unknown;
 }
 
 const DEFAULT_OWNED_COUNT = 1;
@@ -52,8 +53,10 @@ export function aggregateComponentOwnership(inventory: unknown): Map<string, num
     for (const entry of slice) {
       const itemType = entryItemType(entry);
       if (!itemType) continue;
-      const raw = (entry as InventoryItemWithType).ItemCount;
+      const item = entry as InventoryItemWithType;
+      const raw = item.ItemCount ?? item.Count;
       const count = typeof raw === "number" && Number.isFinite(raw) ? raw : DEFAULT_OWNED_COUNT;
+      if (count <= 0) continue;
       addOwned(owned, itemType, count);
     }
   }

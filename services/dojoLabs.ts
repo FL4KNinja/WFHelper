@@ -12,7 +12,7 @@ function dojoCandidateFiles(): string[] {
   ];
 }
 
-export function loadDojoLabMap(): ReadonlyMap<string, string> {
+function loadDojoLabMap(): ReadonlyMap<string, string> {
   if (labByItemName) return labByItemName;
   labByItemName = new Map();
   for (const file of dojoCandidateFiles()) {

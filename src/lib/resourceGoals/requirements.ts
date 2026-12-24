@@ -36,7 +36,7 @@ export interface RequirementRow {
 }
 
 /** A refined resource or intermediate craft pooled across all demand. */
-export interface RefinedCraftRow {
+interface RefinedCraftRow {
   uniqueName: string;
   /** Total units demanded (auto recursive + manual extra). */
   needed: number;
@@ -51,7 +51,7 @@ export interface RefinedCraftRow {
   usedBy: DemandContribution[];
 }
 
-export interface PrerequisiteWeaponRow {
+interface PrerequisiteWeaponRow {
   uniqueName: string;
   needed: number;
   owned: number;
@@ -64,7 +64,7 @@ export interface PrerequisiteWeaponRow {
 }
 
 /** A part or piece of gear the builds need that no recipe makes. */
-export interface PartToAcquireRow {
+interface PartToAcquireRow {
   uniqueName: string;
   missing: number;
   usedBy?: DemandContribution[];
@@ -85,7 +85,7 @@ export interface RequirementResult {
   autoDemand: Map<string, { units: number; sources: DemandContribution[] }>;
 }
 
-export interface ComputeRequirementsOptions {
+interface ComputeRequirementsOptions {
   catalog?: CatalogIndex | null;
   pendingOutputs?: ReadonlyMap<string, number>;
   masteredSet?: ReadonlySet<string>;
@@ -231,11 +231,7 @@ function totalBuiltAvailable(
   return { owned, pending, aliases };
 }
 
-function consumeFromBudgets(
-  engine: Engine,
-  aliases: string[],
-  amount: number,
-): number {
+function consumeFromBudgets(engine: Engine, aliases: string[], amount: number): number {
   let remaining = amount;
   for (const alias of aliases) {
     if (remaining <= 0) break;
@@ -261,7 +257,11 @@ function consumeFromBudgets(
 /** Strict fodder rule: masterable weapon/gear only counts as usable fodder
  *  when BOTH mastered AND owned (or building). In keep mode (or pinned Keep mine),
  *  one copy is reserved in the Arsenal before any spare can be consumed. */
-function takeBuilt(engine: Engine, uniqueName: string, wanted: number): {
+function takeBuilt(
+  engine: Engine,
+  uniqueName: string,
+  wanted: number,
+): {
   used: number;
   ownedRaw: number;
   pendingRaw: number;
@@ -416,11 +416,19 @@ function buildUnits(
     // Skip self-loops (Incarnon unlockers / blueprint refs).
     if (ingredient.uniqueName === uniqueName) {
       addTo(engine.partsToAcquire, ingredient.uniqueName, ingredient.count * runs);
-      recordContribution(engine.partsUsedBy, ingredient.uniqueName, source, ingredient.count * runs);
+      recordContribution(
+        engine.partsUsedBy,
+        ingredient.uniqueName,
+        source,
+        ingredient.count * runs,
+      );
       continue;
     }
     if (/IncarnonUnlocker$/i.test(ingredient.uniqueName)) {
-      const missing = Math.max(0, ingredient.count * runs - (engine.ownership.get(ingredient.uniqueName) ?? 0));
+      const missing = Math.max(
+        0,
+        ingredient.count * runs - (engine.ownership.get(ingredient.uniqueName) ?? 0),
+      );
       if (missing > 0) {
         addTo(engine.partsToAcquire, ingredient.uniqueName, missing);
         recordContribution(engine.partsUsedBy, ingredient.uniqueName, source, missing);
@@ -438,7 +446,8 @@ function canCraftNow(
 ): boolean {
   if (recipe.ingredients.length === 0) return true;
   return recipe.ingredients.every(
-    (ing) => (ownership.get(ing.uniqueName) ?? 0) + (pendingOutputs.get(ing.uniqueName) ?? 0) >= ing.count,
+    (ing) =>
+      (ownership.get(ing.uniqueName) ?? 0) + (pendingOutputs.get(ing.uniqueName) ?? 0) >= ing.count,
   );
 }
 
@@ -534,9 +543,7 @@ function settleRefined(engine: Engine): RefinedCraftRow[] {
       pending: engine.pendingOutputs.get(uniqueName) ?? 0,
       crafts: runsDone.get(uniqueName) ?? 0,
       perCraft: Math.max(1, recipe?.num || 1),
-      readyToCraft: recipe
-        ? canCraftNow(recipe, engine.ownership, engine.pendingOutputs)
-        : false,
+      readyToCraft: recipe ? canCraftNow(recipe, engine.ownership, engine.pendingOutputs) : false,
       usedBy: flattenContributions(engine.refinedUsedBy, uniqueName),
     };
   });

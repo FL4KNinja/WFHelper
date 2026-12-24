@@ -207,8 +207,7 @@ describe("renderer item lookup", () => {
     const brakk = lookup["/Lotus/Weapons/Grineer/Pistols/GrineerHandShotgun/GrineerHandCannon"];
     expect(brakk?.recipe?.blueprintUniqueName).toMatch(/BrakkBlueprint$/);
 
-    const dragonNikana =
-      lookup["/Lotus/Weapons/Tenno/Melee/Swords/KatanaAndWakizashi/LowKatana"];
+    const dragonNikana = lookup["/Lotus/Weapons/Tenno/Melee/Swords/KatanaAndWakizashi/LowKatana"];
     expect(dragonNikana?.recipe?.blueprintUniqueName).toMatch(/ConvertKatanaBlueprint$/);
 
     const hema = lookup["/Lotus/Weapons/ClanTech/Bio/InfestedLichPrimary"];

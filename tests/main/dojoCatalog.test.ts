@@ -38,7 +38,9 @@ describe("dojo catalog service", () => {
     const pigment = catalog.entries.find((e) => e.isPigment);
     expect(pigment?.colourHex).toMatch(/^#[0-9a-fA-F]{6}$/);
 
-    const decoThemes = new Set(catalog.entries.filter((e) => e.kind === "deco").map((e) => e.theme));
+    const decoThemes = new Set(
+      catalog.entries.filter((e) => e.kind === "deco").map((e) => e.theme),
+    );
     expect(decoThemes.has("Orokin")).toBe(true);
     expect(decoThemes.has("Obstacle Course")).toBe(true);
     expect(decoThemes.has("Clan Event Trophies")).toBe(true);

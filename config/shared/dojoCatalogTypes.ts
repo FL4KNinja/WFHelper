@@ -1,4 +1,4 @@
-export type DojoRecipeKind = "research" | "fabrication" | "room" | "deco";
+type DojoRecipeKind = "research" | "fabrication" | "room" | "deco";
 
 export interface DojoCatalogIngredient {
   uniqueName: string;

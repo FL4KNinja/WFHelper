@@ -1,4 +1,7 @@
-import type { DojoCatalogEntry, DojoCatalogIngredient } from "../../../config/shared/dojoCatalogTypes.js";
+import type {
+  DojoCatalogEntry,
+  DojoCatalogIngredient,
+} from "../../../config/shared/dojoCatalogTypes.js";
 
 export type ClanTier = "ghost" | "shadow" | "storm" | "mountain" | "moon";
 

@@ -55,7 +55,7 @@ export const DEFAULT_CONFIG_ID = "everything";
 export const ONE_TIME_CONFIG_ID = "one-time";
 export const DOJO_SOLO_CONFIG_ID = "dojo-solo";
 
-export const DEFAULT_PRESET_FILTERS: Readonly<PresetFilters> = Object.freeze({
+const DEFAULT_PRESET_FILTERS: Readonly<PresetFilters> = Object.freeze({
   includeVaultedPrimes: true,
   includeLoginEventMr: true,
 });
@@ -76,7 +76,7 @@ export const DEFAULT_CONFIG: Readonly<ResourceGoalConfig> = Object.freeze({
   adjustments: {},
 });
 
-export const ONE_TIME_CONFIG: Readonly<ResourceGoalConfig> = Object.freeze({
+const ONE_TIME_CONFIG: Readonly<ResourceGoalConfig> = Object.freeze({
   id: ONE_TIME_CONFIG_ID,
   name: "",
   base: "one-time",
@@ -92,7 +92,7 @@ export const ONE_TIME_CONFIG: Readonly<ResourceGoalConfig> = Object.freeze({
   adjustments: {},
 });
 
-export const DOJO_SOLO_CONFIG: Readonly<ResourceGoalConfig> = Object.freeze({
+const DOJO_SOLO_CONFIG: Readonly<ResourceGoalConfig> = Object.freeze({
   id: DOJO_SOLO_CONFIG_ID,
   name: "",
   base: "dojo-solo",
@@ -131,7 +131,7 @@ const BASES: readonly GoalBase[] = ["everything", "one-time", "dojo-solo", "item
 const SUBTAB_SET = new Set<string>(ALL_SUBTAB_IDS);
 
 /** Mastery rows as the targets need them; extra fields are ignored. */
-export interface MasteryRowLike {
+interface MasteryRowLike {
   uniqueName?: string;
   internalName?: string;
   status?: string;
@@ -156,22 +156,7 @@ export function everythingTargets(
   return targets;
 }
 
-/** The builds a config asks for, before any resource adjustment. */
-export function configTargets(
-  config: ResourceGoalConfig,
-  everything: readonly BuildTarget[],
-): BuildTarget[] {
-  const counts = new Map<string, number>();
-  if (config.base === "everything") {
-    for (const target of everything) counts.set(target.uniqueName, target.count);
-  }
-  for (const item of config.items) {
-    counts.set(item.uniqueName, (counts.get(item.uniqueName) ?? 0) + item.count);
-  }
-  return [...counts].map(([uniqueName, count]) => ({ uniqueName, count }));
-}
-
-function defaultSubtabsForBase(base: GoalBase): SubtabId[] {
+export function defaultSubtabsForBase(base: GoalBase): SubtabId[] {
   if (base === "everything") return [...MASTERY_SUBTABS];
   if (base === "one-time") return [...ONE_TIME_SUBTABS];
   if (base === "dojo-solo") return [...DOJO_SOLO_SUBTABS];
@@ -379,9 +364,7 @@ function normalizeConfig(raw: unknown): ResourceGoalConfig | null {
       : "everything";
 
   const enabledSubtabs: SubtabId[] = Array.isArray(source.enabledSubtabs)
-    ? source.enabledSubtabs.filter(
-        (s): s is SubtabId => typeof s === "string" && SUBTAB_SET.has(s),
-      )
+    ? source.enabledSubtabs.filter((s): s is SubtabId => typeof s === "string" && SUBTAB_SET.has(s))
     : defaultSubtabsForBase(base);
 
   const rawFilters = (source.presetFilters ?? {}) as Record<string, unknown>;

@@ -62,8 +62,8 @@ describe("clan dojo scaling", () => {
 
     expect(scaleDojoCost(25000, "ghost", true)).toBe(25000);
     expect(scaleDojoCost(25000, "moon", true)).toBe(25000);
-    expect(
-      scaleDojoIngredients([{ uniqueName: "Cryotic", count: 250 }], "ghost", true),
-    ).toEqual([{ uniqueName: "Cryotic", count: 250 }]);
+    expect(scaleDojoIngredients([{ uniqueName: "Cryotic", count: 250 }], "ghost", true)).toEqual([
+      { uniqueName: "Cryotic", count: 250 },
+    ]);
   });
 });
