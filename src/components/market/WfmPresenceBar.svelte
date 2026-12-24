@@ -88,6 +88,16 @@
   const saveAwayClosed = (enabled: boolean) =>
     saveOverlayPatch({ wfmAwayWhenClosedEnabled: enabled });
 
+  // Save valid edits as the user types so closing the popover before blur never drops them.
+  function saveAwayIdleMinutesOnInput(value: string): void {
+    const trimmed = value.trim();
+    if (!/^\d+$/.test(trimmed)) return;
+    const parsed = Number.parseInt(trimmed, 10);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 60) return;
+    if (parsed === awayIdleMinutes) return;
+    void saveOverlayPatch({ wfmAwayIdleMinutes: parsed });
+  }
+
   // An emptied number input binds to null, which would clamp up to the floor.
   function saveAwayIdleMinutes(value: string): void {
     const minutes = normalizeWfmAwayIdleMinutes(value, awayIdleMinutes);
@@ -138,6 +148,7 @@
     disabled={!awayIdleEnabled}
     title={$tr("market.awayIdleTitle")}
     aria-label={$tr("market.awayIdle", { minutes: awayIdleMinutes })}
+    oninput={(event) => saveAwayIdleMinutesOnInput(event.currentTarget.value)}
     onchange={(event) => saveAwayIdleMinutes(event.currentTarget.value)}
   />
 

@@ -17,7 +17,7 @@ import {
 import { WfmApiError } from "./wfmTypes";
 import { setStatusViaWebSocket } from "./wfmWebSocket";
 import { safeStorage } from "electron";
-import { updateListenerToken } from "./wfmWebSocketListener";
+import { sendStatusOnListener, updateListenerToken } from "./wfmWebSocketListener";
 
 const log = withScope("wfmSession");
 
@@ -339,6 +339,18 @@ export async function setStatus(
   durationSeconds: number | null = null,
 ): Promise<SetStatusResult> {
   if (!_token) throw new Error("Not logged in to Warframe.market.");
+  // Reuse the open, authenticated listener socket first so we avoid a fresh
+  // Cloudflare-sensitive handshake every time the status flips.
+  try {
+    const listenerResult = await sendStatusOnListener(status, durationSeconds);
+    if (listenerResult !== null) {
+      return { status, statusUntil: listenerResult.statusUntil };
+    }
+  } catch (err) {
+    const message = normalizeErrorMessage(err);
+    if (message.startsWith("WFM WS error:")) throw err;
+    log.warn("[WFMSession] Listener status push failed; falling back to new socket:", message);
+  }
   const { statusUntil } = await setStatusViaWebSocket(_token, status, durationSeconds);
   return { status, statusUntil };
 }

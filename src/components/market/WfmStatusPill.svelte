@@ -38,17 +38,23 @@
         : "",
   );
 
+  function closeMenu(): void {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && pill?.contains(active)) active.blur();
+    open = false;
+  }
+
   function onWindowKey(event: KeyboardEvent): void {
     if (!open || event.key !== "Escape") return;
     event.preventDefault();
-    open = false;
+    closeMenu();
   }
 
   function onWindowPointerDown(event: PointerEvent): void {
     if (!open) return;
     const target = event.target instanceof Node ? event.target : null;
     if (target && pill?.contains(target)) return;
-    open = false;
+    closeMenu();
   }
 </script>
 

@@ -501,20 +501,54 @@ describe("wfmPresence push retry", () => {
     expect(presence.getState().autoActive).toBe(true);
   });
 
-  it("retries an away push WFM refused", async () => {
+  it("retries an away push WFM refused with progressive backoff", async () => {
     const presence = await freshPresence();
     presence.setOptions(AWAY_IDLE);
     await presence.setManualStatus("online");
     presence.syncIdle(0);
     setStatus.mockRejectedValueOnce(new Error("socket closed"));
+    setStatus.mockRejectedValueOnce(new Error("timeout"));
 
     presence.syncIdle(600);
     await vi.advanceTimersByTimeAsync(0);
     expect(presence.getState().awayActive).toBe(false);
+    expect(setStatus).toHaveBeenCalledTimes(2); // online + failed invisible
 
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(setStatus).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(setStatus).toHaveBeenCalledTimes(3); // 1st retry at 5s (fails)
+    expect(presence.getState().awayActive).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(setStatus).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(setStatus).toHaveBeenCalledTimes(4); // 2nd retry at 15s (succeeds)
     expect(presence.getState().awayActive).toBe(true);
     expect(setStatus).toHaveBeenLastCalledWith("invisible", null);
+  });
+
+  it("cancels a pending away retry and clears pushError when returning from idle", async () => {
+    const presence = await freshPresence();
+    const onChange = vi.fn();
+    presence.configure({ onChange });
+    presence.setOptions(AWAY_IDLE);
+    await presence.setManualStatus("online");
+    presence.syncIdle(0);
+    setStatus.mockRejectedValueOnce(new Error("Cloudflare 403"));
+
+    presence.syncIdle(600);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(presence.getState()).toMatchObject({ awayActive: false, pushError: "Cloudflare 403" });
+
+    setStatus.mockClear();
+    presence.syncIdle(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(presence.getState()).toMatchObject({ awayActive: false, pushError: null });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ pushError: null }));
+
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(setStatus).not.toHaveBeenCalled();
   });
 });
 
