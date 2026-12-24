@@ -1,3 +1,4 @@
+import type { MarketAcquisition } from "../../config/shared/marketAcquisition";
 import type { ModInfo } from "../../config/shared/modInfo";
 /** Fields consumed from DE public exports and WFCD items. */
 
@@ -55,7 +56,7 @@ export interface ComponentEntry {
   drops?: DropEntry[];
 }
 
-export interface RendererItemEntry {
+export interface RendererItemEntry extends MarketAcquisition {
   /** English. Stays the join key for warframe.market, OCR and by-name lookups. */
   name: string;
   /** Generated from an internal path because no source supplied an English name. */
@@ -93,6 +94,8 @@ export interface RendererItemEntry {
   drops: DropEntry[];
   wikiaUrl?: string | null;
   recipe?: RecipeData;
+  /** Present when multiple ExportRecipes entries build the same resultType. */
+  recipeVariants?: RecipeData[];
   /** For blueprint entries: uniqueName of the item this blueprint crafts. */
   buildsProduct?: string;
   /** For blueprint entries: building it does not consume the owned copy. */
