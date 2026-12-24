@@ -8,8 +8,11 @@
   import SummaryStrip, { type SummaryStripItem } from "../components/SummaryStrip.svelte";
   import ThemedButton from "../components/ThemedButton.svelte";
   import ThemedPanel from "../components/ThemedPanel.svelte";
+  import { fallbackNameFromUniqueName } from "../../config/shared/displayName.js";
   import { CREDITS_ICON_URL } from "../lib/assetUrls.js";
   import { locale, tr as t } from "../lib/i18n.js";
+  import { confirmWithDialog } from "../lib/ipc.js";
+  import { itemLabel } from "../lib/itemLabel.js";
   import { buildParsedItemFromDb } from "../lib/parsedItemFromDb.js";
   import {
     DEFAULT_CONFIG_ID,
@@ -26,6 +29,13 @@
     type ResourceGoalConfig,
   } from "../lib/resourceGoals/configs.js";
   import type { ClanTier } from "../lib/resourceGoals/dojoScaling.js";
+  import { farmSpotsFor } from "../lib/resourceGoals/farmSpots.js";
+  import {
+    RESOURCE_GOALS_MAX_IMPORT_BYTES,
+    exportConfigsJson,
+    exportResourceTableJson,
+    importConfigsJson,
+  } from "../lib/resourceGoals/portable.js";
   import { computeRequirements } from "../lib/resourceGoals/requirements.js";
   import {
     buildCatalogIndex,
@@ -47,6 +57,7 @@
     activeGoalConfigId,
     deleteConfig,
     findConfig,
+    importConfigs,
     resourceGoalConfigs,
     saveConfigAs,
     setAdjustment,
@@ -66,6 +77,7 @@
 
   let activeTab = $state<GoalsTab>("resources");
   let newName = $state("");
+  let importInput = $state<HTMLInputElement | null>(null);
 
   onMount(() => {
     void ensureDojoCatalog();
@@ -262,6 +274,111 @@
     toggleSubtab(config.id, subtab);
   }
 
+  function downloadJson(filename: string, contents: string): void {
+    const blob = new Blob([contents], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function safeSlug(name: string): string {
+    return (
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "config"
+    );
+  }
+
+  function handleExportConfig(): void {
+    const displayName = presetDisplayName(config.id);
+    const snapshot = editable ? config : { ...config, name: displayName };
+    const json = exportConfigsJson([snapshot]);
+    const date = new Date().toISOString().slice(0, 10);
+    downloadJson(`wfhelper-goal-${safeSlug(displayName)}-${date}.json`, json);
+    addToast({ level: "success", message: $t("goals.exportedConfigToast") });
+  }
+
+  function handleExportAllConfigs(): void {
+    const json = exportConfigsJson($resourceGoalConfigs);
+    const date = new Date().toISOString().slice(0, 10);
+    downloadJson(`wfhelper-goals-all-${date}.json`, json);
+    addToast({ level: "success", message: $t("goals.exportedConfigToast") });
+  }
+
+  function handleExportTable(): void {
+    const displayName = presetDisplayName(config.id);
+    const usedByMap = new Map(result.resources.map((r) => [r.uniqueName, r.usedBy ?? []]));
+    const json = exportResourceTableJson({
+      configName: displayName,
+      base: config.base,
+      clanTier: config.clanTier,
+      prerequisiteWeapons: config.prerequisiteWeapons,
+      multiplier: config.multiplier,
+      creditsNeeded: result.credits,
+      creditsOwned: ownedCredits,
+      rows: rows.map((row) => ({
+        uniqueName: row.uniqueName,
+        name: itemLabel($itemDb[row.uniqueName]) || fallbackNameFromUniqueName(row.uniqueName),
+        stillToFarm: row.missing,
+        target: row.target,
+        buildsNeed: row.needed,
+        viaCrafting: row.viaCrafting,
+        owned: row.owned,
+        adjustment: row.adjustment,
+        usedBy: usedByMap.get(row.uniqueName) ?? [],
+        farmSpots: farmSpotsFor(row.uniqueName),
+      })),
+    });
+    const date = new Date().toISOString().slice(0, 10);
+    downloadJson(`wfhelper-resources-${safeSlug(displayName)}-${date}.json`, json);
+    addToast({ level: "success", message: $t("goals.exportedTableToast") });
+  }
+
+  async function handleImportFile(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    if (file.size > RESOURCE_GOALS_MAX_IMPORT_BYTES) {
+      addToast({ level: "error", message: $t("goals.importError.tooLarge") });
+      return;
+    }
+    const existingNames = new Set($resourceGoalConfigs.map((c) => c.name));
+    const parsed = importConfigsJson(await file.text(), existingNames, catalog);
+    if (!parsed.ok) {
+      addToast({ level: "error", message: $t(`goals.importError.${parsed.reason}`) });
+      return;
+    }
+    const { added, skippedLimit } = importConfigs(parsed.configs);
+    if (added > 0) {
+      addToast({ level: "success", message: $t("goals.importSuccess", { count: added }) });
+    }
+    if (parsed.unknownItemCount > 0) {
+      addToast({
+        level: "warning",
+        message: $t("goals.importUnknownWarn", { count: parsed.unknownItemCount }),
+      });
+    }
+    if (skippedLimit > 0) {
+      addToast({
+        level: "warning",
+        message: $t("goals.importLimitWarn", { count: skippedLimit }),
+      });
+    }
+  }
+
+  async function handleDeleteConfig(): Promise<void> {
+    if (!editable) return;
+    if (!(await confirmWithDialog($t("goals.deleteConfirm", { name: config.name }), $t))) return;
+    deleteConfig(config.id);
+  }
+
   const inputClass =
     "h-6 rounded-[var(--radius-md)] border border-[color:var(--ui-control-border)] bg-[var(--ui-control-bg)] px-1.5 text-xs text-text-primary outline-none focus:border-accent-dim";
 </script>
@@ -296,10 +413,31 @@
           {$t("goals.saveAsNew")}
         </ThemedButton>
         {#if editable}
-          <ThemedButton size="compact" onClick={() => deleteConfig(config.id)}>
+          <ThemedButton size="compact" onClick={handleDeleteConfig}>
             {$t("common.delete")}
           </ThemedButton>
         {/if}
+        <ThemedButton size="compact" onClick={handleExportConfig}>
+          {$t("goals.exportConfig")}
+        </ThemedButton>
+        {#if $resourceGoalConfigs.length > 1}
+          <ThemedButton size="compact" onClick={handleExportAllConfigs}>
+            {$t("goals.exportAll")}
+          </ThemedButton>
+        {/if}
+        <ThemedButton size="compact" onClick={() => importInput?.click()}>
+          {$t("goals.importJson")}
+        </ThemedButton>
+        <ThemedButton size="compact" onClick={handleExportTable}>
+          {$t("goals.exportTable")}
+        </ThemedButton>
+        <input
+          class="hidden"
+          type="file"
+          accept=".json,application/json"
+          bind:this={importInput}
+          onchange={handleImportFile}
+        />
       </div>
     </header>
 
