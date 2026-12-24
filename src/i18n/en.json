@@ -3386,5 +3386,19 @@
   "goals.subtab.6A": "Miscellaneous",
   "goals.subtab.6B": "Legacy & Retired",
   "goals.includeVaulted": "Include vaulted",
-  "goals.includeLoginEvent": "Include login/event"
+  "goals.includeLoginEvent": "Include login/event",
+  "goals.exportConfig": "Export config",
+  "goals.exportAll": "Export all",
+  "goals.exportTable": "Export table",
+  "goals.importJson": "Import config",
+  "goals.importSuccess": "Imported {count} config(s).",
+  "goals.importUnknownWarn": "{count} item ID(s) were not found in the current game data.",
+  "goals.importLimitWarn": "{count} config(s) skipped (limit reached).",
+  "goals.importError.tooLarge": "File is larger than 2 MB.",
+  "goals.importError.invalidJson": "Could not read this file as valid JSON.",
+  "goals.importError.unsupportedFormat": "This file is not a WFHelper resource goals config export.",
+  "goals.importError.empty": "No valid configs were found in this file.",
+  "goals.exportedTableToast": "Exported resource table JSON.",
+  "goals.exportedConfigToast": "Exported config JSON.",
+  "goals.deleteConfirm": "Delete tracking config \"{name}\"?"
 }

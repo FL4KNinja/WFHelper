@@ -3365,5 +3365,19 @@
   "goals.subtab.6A": "其他杂项",
   "goals.subtab.6B": "旧版与绝版",
   "goals.includeVaulted": "包含入库圣装",
-  "goals.includeLoginEvent": "包含登录/活动物品"
+  "goals.includeLoginEvent": "包含登录/活动物品",
+  "goals.exportConfig": "导出配置",
+  "goals.exportAll": "导出全部",
+  "goals.exportTable": "导出表格",
+  "goals.importJson": "导入配置",
+  "goals.importSuccess": "已导入 {count} 个配置。",
+  "goals.importUnknownWarn": "当前游戏数据中未找到 {count} 个物品 ID。",
+  "goals.importLimitWarn": "已跳过 {count} 个配置（已达上限）。",
+  "goals.importError.tooLarge": "文件大小超过 2 MB。",
+  "goals.importError.invalidJson": "无法将此文件解析为有效的 JSON。",
+  "goals.importError.unsupportedFormat": "此文件不是 WFHelper 资源目标配置导出文件。",
+  "goals.importError.empty": "此文件中未找到有效配置。",
+  "goals.exportedTableToast": "已导出资源表 JSON。",
+  "goals.exportedConfigToast": "已导出配置 JSON。",
+  "goals.deleteConfirm": "确定删除追踪配置“{name}”吗？"
 }

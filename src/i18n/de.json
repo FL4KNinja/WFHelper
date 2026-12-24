@@ -3366,5 +3366,19 @@
   "goals.subtab.6A": "Verschiedenes",
   "goals.subtab.6B": "Veraltet & Entfernt",
   "goals.includeVaulted": "Tresor-Items einbeziehen",
-  "goals.includeLoginEvent": "Login-/Event-Items einbeziehen"
+  "goals.includeLoginEvent": "Login-/Event-Items einbeziehen",
+  "goals.exportConfig": "Konfiguration exportieren",
+  "goals.exportAll": "Alle exportieren",
+  "goals.exportTable": "Tabelle exportieren",
+  "goals.importJson": "Konfiguration importieren",
+  "goals.importSuccess": "{count} Konfiguration(en) importiert.",
+  "goals.importUnknownWarn": "{count} Gegenstands-ID(s) wurden in den aktuellen Spieldaten nicht gefunden.",
+  "goals.importLimitWarn": "{count} Konfiguration(en) übersprungen (Limit erreicht).",
+  "goals.importError.tooLarge": "Die Datei ist größer als 2 MB.",
+  "goals.importError.invalidJson": "Diese Datei ist kein gültiges JSON.",
+  "goals.importError.unsupportedFormat": "Diese Datei ist kein WFHelper-Ressourcenziele-Export.",
+  "goals.importError.empty": "In dieser Datei wurden keine gültigen Konfigurationen gefunden.",
+  "goals.exportedTableToast": "Ressourcentabelle als JSON exportiert.",
+  "goals.exportedConfigToast": "Konfiguration als JSON exportiert.",
+  "goals.deleteConfirm": "Tracking-Konfiguration \"{name}\" löschen?"
 }
