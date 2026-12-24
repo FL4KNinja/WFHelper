@@ -291,8 +291,13 @@ export function blueprintKeysOf(
   itemDb: Record<string, ItemDbEntry>,
 ): ReadonlySet<string> {
   const keys = new Set<string>();
-  const blueprint = itemDb[part.uniqueName]?.recipe?.blueprintUniqueName;
+  const entry = itemDb[part.uniqueName];
+  const blueprint = entry?.recipe?.blueprintUniqueName;
   if (blueprint !== undefined && blueprint !== part.uniqueName) keys.add(blueprint);
+  for (const variant of entry?.recipeVariants ?? []) {
+    const bp = variant.blueprintUniqueName;
+    if (bp !== undefined && bp !== part.uniqueName) keys.add(bp);
+  }
   for (const alias of componentUniqueNameAliases(part.uniqueName)) {
     if (alias !== part.uniqueName && itemDb[alias]?.buildsProduct !== undefined) keys.add(alias);
   }

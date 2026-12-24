@@ -21,6 +21,7 @@ import {
   type ModInfo,
 } from "../config/shared/modInfo";
 import { readPepDict, readPepExport, readWfcdItems, type WfcdItem } from "./bundledGameData";
+import { inferDojoLab } from "./dojoLabs";
 import { hasRelicDropData, isRelicVaulted } from "./relicVaulting";
 import { getGameLocale, isLocalizingNames, localizeName } from "./gameLocale";
 import { composeKeylessPrimeName } from "./primeNameFallback";
@@ -229,8 +230,10 @@ let hasItemData = false;
 let wfcdItemsByUniqueName: Record<string, ItemEntry> = {};
 // Bundled sentinel weapon -> sentinel, from DE's export.
 let sentinelWeapons = new Map<string, string>();
-/** Maps resultType (the produced item's uniqueName) -> recipe data. */
+/** Maps resultType (the produced item's uniqueName) -> preferred recipe data. */
 let recipesByResultType: Record<string, RecipeData> = {};
+/** Maps resultType -> all ExportRecipes entries that craft it. */
+let recipeVariantsByResultType: Record<string, RecipeData[]> = {};
 /** Maps blueprint uniqueName -> resultType it builds. */
 let resultTypeByBlueprint: Record<string, string> = {};
 /** Blueprints DE marks consumeOnUse=false: the copy survives its own build. */
@@ -239,6 +242,8 @@ let reusableBlueprints = new Set<string>();
 let marketCreditsByResultType: Record<string, number | null> = {};
 /** resultTypes whose blueprint is a clan dojo research project. */
 let dojoResearchResultTypes = new Set<string>();
+/** resultType -> blueprint recipe key from ExportDojoRecipes.research. */
+let dojoResearchBlueprintByResult = new Map<string, string>();
 /** Parent item -> the part uniqueNames WFCD lists for it. */
 let wfcdPartsByParent = new Map<string, Set<string>>();
 /** Vault state as built, so a relic pass can be undone. */
@@ -852,6 +857,37 @@ interface PepRecipeItem {
   ingredients?: { ItemType: string; ItemCount: number }[];
 }
 
+const DEPRIORITIZED_RECIPE_BASES = new Set([
+  "OperatorWolfHoodBlueprint",
+  "MonkeyKingAltBHelmetBlueprint",
+  "SagekPrimeStockBlueprint",
+  "GrineerHandcannonBlueprint",
+  "CorpusHandcannonBlueprint",
+  "LowKatanaBlueprint",
+  "GrineerCombatKnifeBlueprint",
+  "CatbrowPetUpgradedRecipe",
+  "KubrowPetUpgradedRecipe",
+  "KubrowQuestPetRecipe",
+]);
+
+function isDeprioritizedRecipeKey(blueprintKey: string): boolean {
+  const base = blueprintKey.split("/").pop() || "";
+  if (DEPRIORITIZED_RECIPE_BASES.has(base)) return true;
+  if (base.startsWith("Conversion")) return true;
+  if (base.endsWith("OstronConvertBlueprint")) return true;
+  return false;
+}
+
+function choosePreferredRecipe(variants: readonly RecipeData[]): RecipeData {
+  const clean = variants.filter(
+    (variant) => !isDeprioritizedRecipeKey(variant.blueprintUniqueName || ""),
+  );
+  const pool = clean.length > 0 ? clean : variants;
+  const tenPack = pool.find((variant) => variant.num === 10);
+  if (tenPack) return tenPack;
+  return [...pool].sort((a, b) => a.num - b.num)[0];
+}
+
 function buildRecipeIndex(): void {
   try {
     const baseRecipes = readPepExport("ExportRecipes") as Record<string, PepRecipeItem> | undefined;
@@ -862,10 +898,12 @@ function buildRecipeIndex(): void {
     if (!exportData || typeof exportData !== "object") return;
 
     recipesByResultType = {};
+    recipeVariantsByResultType = {};
     resultTypeByBlueprint = {};
     reusableBlueprints = new Set();
     marketCreditsByResultType = {};
     dojoResearchResultTypes = new Set();
+    dojoResearchBlueprintByResult = new Map();
     let count = 0;
     for (const [recipeKey, item] of Object.entries(exportData) as [string, PepRecipeItem][]) {
       if (!item.resultType || !Array.isArray(item.ingredients)) continue;
@@ -882,7 +920,7 @@ function buildRecipeIndex(): void {
           marketCreditsByResultType[item.resultType] = credits;
         }
       }
-      recipesByResultType[item.resultType] = {
+      const recipe: RecipeData = {
         buildPrice: item.buildPrice || 0,
         buildTime: item.buildTime || 0,
         num: item.num || 1,
@@ -894,7 +932,14 @@ function buildRecipeIndex(): void {
           count: i.ItemCount || 1,
         })),
       };
+      const list = recipeVariantsByResultType[item.resultType];
+      if (list) list.push(recipe);
+      else recipeVariantsByResultType[item.resultType] = [recipe];
       count++;
+    }
+
+    for (const [resultType, variants] of Object.entries(recipeVariantsByResultType)) {
+      recipesByResultType[resultType] = choosePreferredRecipe(variants);
     }
 
     // Dojo research is keyed by the recipe uniqueName, so it joins to an item
@@ -904,7 +949,12 @@ function buildRecipeIndex(): void {
     )?.research;
     for (const researchKey of Object.keys(research || {})) {
       const resultType = resultTypeByBlueprint[researchKey];
-      if (resultType) dojoResearchResultTypes.add(resultType);
+      if (resultType) {
+        dojoResearchResultTypes.add(resultType);
+        if (!dojoResearchBlueprintByResult.has(resultType)) {
+          dojoResearchBlueprintByResult.set(resultType, researchKey);
+        }
+      }
     }
 
     log.info(
@@ -931,6 +981,8 @@ function applyAcquisitionSources(): void {
     const entry = itemsByUniqueName[resultType];
     if (!entry) continue;
     entry.dojoResearch = true;
+    const researchKey = dojoResearchBlueprintByResult.get(resultType) || "";
+    entry.dojoLab = inferDojoLab(researchKey, entry.name);
     dojo++;
   }
   log.info(`[ItemDB] Acquisition: ${market} market blueprints, ${dojo} dojo research items`);
@@ -1149,10 +1201,12 @@ export function buildDatabase(): void {
   wfcdItemsByUniqueName = {};
   sentinelWeapons = new Map();
   recipesByResultType = {};
+  recipeVariantsByResultType = {};
   resultTypeByBlueprint = {};
   reusableBlueprints = new Set();
   marketCreditsByResultType = {};
   dojoResearchResultTypes = new Set();
+  dojoResearchBlueprintByResult = new Map();
   wfcdPartsByParent = new Map();
   baseVaulted = new Map();
   relicVaultTouched = new Set();
@@ -1421,7 +1475,14 @@ export function getRendererLookup(): Record<string, RendererItemEntry> {
       ...(item.mod ? { mod: item.mod } : {}),
       ...(item.maxRankStats ? { maxRankStats: item.maxRankStats } : {}),
       ...(item.compatName ? { compatName: item.compatName } : {}),
+      ...(item.marketBuyable ? { marketBuyable: true as const } : {}),
+      ...(item.marketCredits != null ? { marketCredits: item.marketCredits } : {}),
+      ...(item.dojoResearch ? { dojoResearch: true as const } : {}),
+      ...(item.dojoLab ? { dojoLab: item.dojoLab } : {}),
       ...(recipesByResultType[key] ? { recipe: recipesByResultType[key] } : {}),
+      ...(recipeVariantsByResultType[key] && recipeVariantsByResultType[key].length > 1
+        ? { recipeVariants: recipeVariantsByResultType[key] }
+        : {}),
       ...(reusableBlueprints.has(key) ? { reusableBlueprint: true } : {}),
       ...(resultTypeByBlueprint[key] && itemsByUniqueName[resultTypeByBlueprint[key]]
         ? { buildsProduct: resultTypeByBlueprint[key] }
