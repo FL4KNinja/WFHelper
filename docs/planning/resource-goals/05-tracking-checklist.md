@@ -18,34 +18,34 @@ Review the companion docs and confirm or request tweaks on each item:
 
 ---
 
-## Future SWE Phases (IN PROGRESS — Branch 1)
+## Future SWE Phases (Completed on 3 stacked branches)
 
-> Branch ordering (#1) will be finalized after design approval. Planned logical slices:
+> Branch ordering (#1) finalized and implemented across 3 stacked `feat/...` branches:
 
 ### Slice A — `feat/resource-goals-catalog` (Engine, Ownership, Dojo & Catalog)
-- [ ] Fix `services/itemDatabase.ts` recipe index keyed by `blueprintUniqueName` (all 57 dupes preserved)
-- [ ] Expose `marketBuyable`, `marketCredits`, `dojoResearch`, `dojoLab`, `recipeVariants`, and normalized `ExportDojoRecipes` slice to renderer
-- [ ] Expand `componentOwnership.ts` with all 12 missing collections + `PendingRecipes` outputs + `ActiveDojoColorResearch`
-- [ ] Build pure `dojoScaling.ts` helper (`ghost`/`shadow`/`storm`/`mountain`/`moon` + `1×` personal guard)
-- [ ] Unify `requirements.ts`: manual + auto refined pooling, cycle guard (45 Incarnons), 14 Necramech/Entrati parts, `isKeptResource()` fix, `multiplier` fix, `prerequisiteWeapons: "consume" | "keep"` + `keepWeaponIds`, `usedBy` provenance graph
-- [ ] Implement static taxonomy classifier covering 100% of `ExportRecipes` (2,025) & `ExportDojoRecipes` (3,332) with unit test asserting 0 unclassified items
-- [ ] Build 2-tier `Catalog` view (6 Domains → 39 subtabs, global search match counts, Checkbox → Pop-Open `− [N] +` stepper, `Auto ×N` recursive badges)
-- [ ] Build `Crafting Tree` view (`Ready to Craft` badges, `Keep mine` lock, provenance expansion)
-- [ ] Wire built-in presets (`All Mastery`, `All One-Time Craftables`, `Solo Clan Dojo Completion`) + Custom Configs + per-item exclusions
+- [x] Fix `services/itemDatabase.ts` recipe index keyed by `blueprintUniqueName` (all 57 dupes preserved)
+- [x] Expose `marketBuyable`, `marketCredits`, `dojoResearch`, `dojoLab`, `recipeVariants`, and normalized `ExportDojoRecipes` slice to renderer
+- [x] Expand `componentOwnership.ts` with all 12 missing collections + `PendingRecipes` outputs + `ActiveDojoColorResearch`
+- [x] Build pure `dojoScaling.ts` helper (`ghost`/`shadow`/`storm`/`mountain`/`moon` + `1×` personal guard)
+- [x] Unify `requirements.ts`: manual + auto refined pooling, cycle guard (45 Incarnons), 14 Necramech/Entrati parts, `isKeptResource()` fix, `multiplier` fix, `prerequisiteWeapons: "consume" | "keep"` + `keepWeaponIds`, `usedBy` provenance graph
+- [x] Implement static taxonomy classifier covering 100% of `ExportRecipes` (2,025) & `ExportDojoRecipes` (3,332) with unit test asserting 0 unclassified items
+- [x] Build 2-tier `Catalog` view (6 Domains → 39 subtabs, global search match counts, Checkbox → Pop-Open `− [N] +` stepper, `Auto ×N` recursive badges)
+- [x] Build `Crafting Tree` view (`Ready to Craft` badges, `Keep mine` lock, provenance expansion)
+- [x] Wire built-in presets (`All Mastery`, `All One-Time Craftables`, `Solo Clan Dojo Completion`) + Custom Configs + per-item exclusions
 
 ### Slice B — `feat/resource-goals-json-io` (Config Export/Import & Table Export)
-- [ ] Implement pure `src/lib/resourceGoals/portable.ts` (`configs` v2 export/import + v1 migration + `table` v1 export-only)
-- [ ] Add 2 MB cap, schema validation, duplicate-name suffixing, unknown-ID warning toast
-- [ ] Wire toolbar Import/Export dropdowns (`Blob` download + hidden `<input type="file">`) + `addToast` / `confirmWithDialog`
-- [ ] Add `tests/renderer/lib/resourceGoalsPortable.test.ts`
+- [x] Implement pure `src/lib/resourceGoals/portable.ts` (`configs` v2 export/import + v1 migration + `table` v1 export-only)
+- [x] Add 2 MB cap, schema validation, duplicate-name suffixing, unknown-ID warning toast
+- [x] Wire toolbar Import/Export controls (`Blob` download + hidden `<input type="file">`) + `addToast` / `confirmWithDialog`
+- [x] Add `tests/renderer/lib/resourceGoalsPortable.test.ts`
 
 ### Slice C — `feat/resource-goals-ui-polish` (Cohesive Redesign & Polish)
-- [ ] Full-width `.view-header` + circular completion ring + `SummaryStrip` + `<HeaderTabs>`
-- [ ] Register `SUBTABS_BY_VIEW.goals` hotkeys + `persistedString` + `pendingSubtabNavigation`
-- [ ] Sticky filters (`SearchBox` + `SortControl` + status pills) + `MasteryPlanner`-style inline coverage bars
-- [ ] Fixed-box `<ItemImage>` wrappers + always-visible item names across all 3 tabs
-- [ ] Full `en.json` + `de.json` + `zh.json` translations reusing `common.*`
-- [ ] Update `e2e/resource-goals.spec.ts` Playwright coverage
+- [x] Full-width `.view-header` + circular completion ring + `SummaryStrip` + `<HeaderTabs>`
+- [x] Register `SUBTABS_BY_VIEW.goals` hotkeys + `readStorage`/`writeStorage` + `pendingSubtabNavigation`
+- [x] Sticky filters (`SearchBox` + `SortControl` + status pills) + inline coverage bars
+- [x] Fixed-box `<ItemImage>` wrappers + always-visible item names across all 3 tabs
+- [x] Full `en.json` + `de.json` + `zh.json` translations reusing `common.*`
+- [x] Update `e2e/resource-goals.spec.ts` Playwright coverage
 
 ---
 
@@ -60,13 +60,13 @@ Review the companion docs and confirm or request tweaks on each item:
 
 ## CI Verification Gates (Required Green Per Branch)
 
-- [ ] `pnpm run format:check`
-- [ ] `pnpm run typecheck`
-- [ ] `pnpm run check` (`svelte-check`)
-- [ ] `pnpm run lint`
-- [ ] `pnpm run check:colors` (0 raw colors / palette classes)
-- [ ] `pnpm run audit:deadcode`
-- [ ] `pnpm run check:comments`
-- [ ] `pnpm test` (`i18n`, `i18nGameTerms`, `docsGuides`, `viewRegistry`, `navigationHotkeys`, all `resourceGoals` tests)
-- [ ] `pnpm run build`
+- [x] `pnpm run format:check`
+- [x] `pnpm run typecheck`
+- [x] `pnpm run check` (`svelte-check`)
+- [x] `pnpm run lint`
+- [x] `pnpm run check:colors` (0 raw colors / palette classes)
+- [x] `pnpm run audit:deadcode`
+- [x] `pnpm run check:comments`
+- [x] `pnpm test` (7,874/7,875 passed; only pre-existing local host `layerShell.test.ts:184` failed)
+- [x] `pnpm run build`
 - [ ] Playwright E2E (`e2e/resource-goals.spec.ts`)
