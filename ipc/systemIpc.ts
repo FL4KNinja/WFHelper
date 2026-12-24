@@ -3,6 +3,7 @@ import { assertMainRendererSender, handleAuthorized, onAuthorized } from "./ipcS
 import { unwrapInventoryPayload } from "../config/shared/inventoryPayload";
 import { getLogDirectory, withScope } from "../services/logger";
 import * as itemDb from "../services/itemDatabase";
+import { getDojoCatalog } from "../services/dojoCatalog";
 import { setGameLocale } from "../services/gameLocale";
 import { getSyndicateNames } from "../services/syndicateNames";
 import { getSyndicateWiki } from "../services/syndicateWiki";
@@ -25,6 +26,7 @@ import { localizeWfmExternalUrl } from "../services/spanish/wfmExternalUrl";
 import { app, BrowserWindow, dialog, shell } from "electron";
 import {
   DB_GET_ITEM_DATABASE,
+  DB_GET_DOJO_CATALOG,
   GAME_LOCALE_UPDATED,
   ITEM_DB_UPDATED,
   DB_GET_WFM_ITEMS,
@@ -89,6 +91,7 @@ function register(): void {
   handleAuthorized(DB_GET_ITEM_DATABASE, assertMainRendererSender, () =>
     itemDb.getRendererLookup(),
   );
+  handleAuthorized(DB_GET_DOJO_CATALOG, assertMainRendererSender, () => getDojoCatalog());
 
   // Names are localized on the way out of the database, so a language change only
   // has to make the renderer re-pull; nothing in the database itself is rebuilt.

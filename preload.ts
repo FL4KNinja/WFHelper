@@ -14,6 +14,7 @@ import {
   INVENTORY_UPDATED,
   INVENTORY_STATUS_UPDATED,
   DB_GET_ITEM_DATABASE,
+  DB_GET_DOJO_CATALOG,
   ITEM_DB_UPDATED,
   GAME_LOCALE_UPDATED,
   DB_GET_WORLD_STATE,
@@ -228,6 +229,7 @@ try {
     exportInventory: inv<"exportInventory">(INVENTORY_EXPORT),
 
     getItemDatabase: inv<"getItemDatabase">(DB_GET_ITEM_DATABASE),
+    getDojoCatalog: inv<"getDojoCatalog">(DB_GET_DOJO_CATALOG),
     getWorldState: inv<"getWorldState">(DB_GET_WORLD_STATE),
     getRelicDatabase: inv<"getRelicDatabase">(DB_GET_RELIC_DATABASE),
     getRelicDataInfo: inv<"getRelicDataInfo">(DB_GET_RELIC_DATA_INFO),

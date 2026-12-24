@@ -24,6 +24,7 @@ import type { DropRow, DropSearchMode, DropSearchResult } from "../../config/sha
 import type { SpawnNode } from "../../config/shared/spawnNodeTypes.js";
 import type { SyndicateNames } from "../../config/shared/syndicateTypes.js";
 import type { SyndicateWikiData } from "../../config/shared/syndicateWikiTypes.js";
+import type { DojoCatalogPayload } from "../../config/shared/dojoCatalogTypes.js";
 import type {
   WorkbenchExecuteResult,
   WorkbenchOverrideAck,
@@ -288,6 +289,10 @@ export interface IpcInvokeMap {
   getItemDatabase: {
     args: [];
     return: ItemDbLookup;
+  };
+  getDojoCatalog: {
+    args: [];
+    return: DojoCatalogPayload;
   };
   getWorldState: {
     args: [];
