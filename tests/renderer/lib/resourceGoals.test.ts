@@ -95,7 +95,7 @@ describe("computeRequirements", () => {
     const items = db({ [RIFLE]: recipe([[BARREL, 1]]), [BARREL]: null });
     const result = computeRequirements([{ uniqueName: RIFLE, count: 1 }], items, new Map());
     expect(result.resources).toHaveLength(0);
-    expect(result.parts).toEqual([{ uniqueName: BARREL, missing: 1 }]);
+    expect(result.parts).toMatchObject([{ uniqueName: BARREL, missing: 1 }]);
     // Prime weapon parts sit in Recipes with a Blueprint suffix but are finished parts.
     const owned = computeRequirements(
       [{ uniqueName: RIFLE, count: 1 }],
@@ -139,9 +139,17 @@ describe("computeRequirements", () => {
     ];
     // 30 alloy needed, 5 owned: 25 short is two crafts of 20, not one per weapon.
     const result = computeRequirements(targets, items, new Map([[ALLOY, 5]]));
-    expect(result.refined).toEqual([
-      { uniqueName: ALLOY, needed: 30, owned: 5, crafts: 2, perCraft: 20 },
-    ]);
+    expect(result.refined).toHaveLength(1);
+    expect(result.refined[0]).toMatchObject({
+      uniqueName: ALLOY,
+      needed: 30,
+      autoUnits: 30,
+      manualUnits: 0,
+      owned: 5,
+      pending: 0,
+      crafts: 2,
+      perCraft: 20,
+    });
     expect(row(result, NANO)).toMatchObject({ needed: 3200, viaCrafting: 3200 });
     expect(row(result, ORE)?.needed).toBe(40);
   });
@@ -210,6 +218,110 @@ describe("computeRequirements", () => {
         });
       }
     }
+  });
+
+  it("enforces strict mastered && owned fodder rule across all truth table cases", () => {
+    const items = db({
+      [TWIN]: recipe([[PISTOL, 1]]),
+      [PISTOL]: recipe([[FERRITE, 100]]),
+      [FERRITE]: null,
+    });
+
+    // Case 1: mastered=true, owned=1, consume -> reuse owned copy, 0 Ferrite
+    const c1 = computeRequirements([{ uniqueName: TWIN, count: 1 }], items, new Map([[PISTOL, 1]]), {
+      masteredSet: new Set([PISTOL]),
+      prerequisiteWeapons: "consume",
+    });
+    expect(row(c1, FERRITE)).toBeUndefined();
+    expect(c1.prerequisites[0]).toMatchObject({ mastered: true, owned: 1, consumed: 1, toCraft: 0 });
+
+    // Case 2: mastered=true, owned=1, keep -> reserve 1 copy, craft 1 fresh (100 Ferrite)
+    const c2 = computeRequirements([{ uniqueName: TWIN, count: 1 }], items, new Map([[PISTOL, 1]]), {
+      masteredSet: new Set([PISTOL]),
+      prerequisiteWeapons: "keep",
+    });
+    expect(row(c2, FERRITE)?.needed).toBe(100);
+    expect(c2.prerequisites[0]).toMatchObject({ mastered: true, kept: true, consumed: 0, toCraft: 1 });
+
+    // Case 3: mastered=true, owned=1, consume + pinned Keep mine -> craft 1 fresh
+    const c3 = computeRequirements([{ uniqueName: TWIN, count: 1 }], items, new Map([[PISTOL, 1]]), {
+      masteredSet: new Set([PISTOL]),
+      prerequisiteWeapons: "consume",
+      keepWeaponIds: new Set([PISTOL]),
+    });
+    expect(row(c3, FERRITE)?.needed).toBe(100);
+
+    // Case 4: mastered=true, owned=0 (sold) -> MUST craft 1 fresh
+    const c4 = computeRequirements([{ uniqueName: TWIN, count: 1 }], items, new Map(), {
+      masteredSet: new Set([PISTOL]),
+      prerequisiteWeapons: "consume",
+    });
+    expect(row(c4, FERRITE)?.needed).toBe(100);
+
+    // Case 5: mastered=false, owned=1 (unmastered copy held) -> MUST craft 1 fresh
+    const c5 = computeRequirements([{ uniqueName: TWIN, count: 1 }], items, new Map([[PISTOL, 1]]), {
+      masteredSet: new Set(),
+      prerequisiteWeapons: "consume",
+    });
+    expect(row(c5, FERRITE)?.needed).toBe(100);
+    expect(c5.prerequisites[0]).toMatchObject({ mastered: false, owned: 1, consumed: 0, toCraft: 1 });
+  });
+
+  it("pools standalone manual refined targets like Esher Devar with recursive demand", () => {
+    const ESHER = "/Lotus/Types/Items/Gems/Eidolon/CommonGemBCutAItem";
+    const DEVAR = "/Lotus/Types/Items/Gems/Eidolon/CommonGemBItem";
+    const items = db({
+      [RIFLE]: recipe([[ESHER, 10]]),
+      [ESHER]: recipe([[DEVAR, 10]], { num: 10 }),
+      [DEVAR]: null,
+    });
+    // Standalone manual pick: 2 crafts (= 20 units) expands raw Devar + appears in refined
+    const standalone = computeRequirements(
+      [{ uniqueName: ESHER, count: 2, sourceKind: "manual" }],
+      items,
+      new Map([[DEVAR, 5]]),
+    );
+    expect(standalone.refined[0]).toMatchObject({
+      uniqueName: ESHER,
+      manualUnits: 20,
+      autoUnits: 0,
+      crafts: 2,
+      perCraft: 10,
+      readyToCraft: false,
+    });
+    expect(row(standalone, DEVAR)).toMatchObject({ needed: 20, viaCrafting: 20, missing: 15 });
+  });
+
+  it("credits PendingRecipes outputs and handles Incarnon self-unlocker cycles", () => {
+    const UNLOCKER = "/Lotus/Types/Items/MiscItems/TestIncarnonUnlocker";
+    const ADAPTER = "/Lotus/Types/Items/MiscItems/TestIncarnon";
+    const items = db({
+      [FRAME]: recipe([[CHASSIS, 1]]),
+      [CHASSIS]: recipe([[FERRITE, 500]]),
+      [FERRITE]: null,
+      [ADAPTER]: recipe([
+        [UNLOCKER, 1],
+        [SALVAGE, 10],
+      ]),
+      [SALVAGE]: null,
+    });
+    const pendingRes = computeRequirements([{ uniqueName: FRAME, count: 1 }], items, new Map(), {
+      pendingOutputs: new Map([[CHASSIS, 1]]),
+    });
+    expect(row(pendingRes, FERRITE)).toBeUndefined();
+
+    const incRes = computeRequirements([{ uniqueName: ADAPTER, count: 1 }], items, new Map());
+    expect(incRes.parts.some((p) => p.uniqueName === UNLOCKER)).toBe(true);
+    expect(row(incRes, SALVAGE)?.needed).toBe(10);
+  });
+
+  it("fixes isKeptResource for expandable Forma/Potatoes/Lenses and opt-in conversions", () => {
+    expect(isKeptResource("/Lotus/Types/Items/MiscItems/FormaAura")).toBe(false);
+    expect(isKeptResource("/Lotus/Types/Items/MiscItems/FormaUmbra")).toBe(false);
+    expect(isKeptResource("/Lotus/Types/Items/MiscItems/OrokinCatalyst")).toBe(false);
+    expect(isKeptResource("/Lotus/Types/Items/MiscItems/UtilityUnlocker")).toBe(false);
+    expect(isKeptResource("/Lotus/Types/Items/FusionTreasures/AmberStar")).toBe(true);
+    expect(isKeptResource("/Lotus/Types/Gameplay/Eidolon/Resources/SentientSecretItem")).toBe(true);
   });
 });
 
@@ -303,14 +415,16 @@ describe("resource goal configs", () => {
       "junk",
     ]);
     expect(configs).toEqual([
-      {
+      expect.objectContaining({
         id: "ok",
         name: "Keep",
         base: "items",
         items: [{ uniqueName: "/w", count: 2 }],
         multiplier: 2,
         adjustments: { [FERRITE]: { mode: "add", value: 10 } },
-      },
+        prerequisiteWeapons: "consume",
+        clanTier: "ghost",
+      }),
     ]);
     expect(normalizeConfigs({})).toEqual([]);
   });
