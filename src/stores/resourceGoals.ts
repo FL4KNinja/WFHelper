@@ -186,3 +186,28 @@ export function deleteConfig(id: string): void {
   persist(get(configsStore).filter((config) => config.id !== id));
   if (get(activeGoalConfigId) === id) activeGoalConfigId.set(DEFAULT_CONFIG_ID);
 }
+
+/** Appends imported configs up to MAX_CONFIGS and selects the first added entry. */
+export function importConfigs(incoming: readonly ResourceGoalConfig[]): {
+  added: number;
+  skippedLimit: number;
+} {
+  const existing = get(configsStore);
+  const existingIds = new Set(existing.map((c) => c.id));
+  const room = Math.max(0, MAX_CONFIGS - existing.length);
+  const toAdd: ResourceGoalConfig[] = [];
+  for (const cfg of incoming) {
+    if (toAdd.length >= room) break;
+    const id =
+      !cfg.id || isBuiltinConfigId(cfg.id) || existingIds.has(cfg.id)
+        ? `${newId()}-${toAdd.length}`
+        : cfg.id;
+    existingIds.add(id);
+    toAdd.push({ ...cfg, id });
+  }
+  if (toAdd.length > 0) {
+    persist([...existing, ...toAdd]);
+    activeGoalConfigId.set(toAdd[0].id);
+  }
+  return { added: toAdd.length, skippedLimit: Math.max(0, incoming.length - toAdd.length) };
+}
