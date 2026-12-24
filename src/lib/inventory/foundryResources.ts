@@ -168,12 +168,23 @@ export function parseFoundry(
   const recipes: FoundryData["recipes"] = [];
 
   const blueprintToProduct = new Map<string, string>();
+  const blueprintToRecipe = new Map<string, RecipeData>();
   const ingredientSet = new Set<string>();
   for (const [productUn, entry] of Object.entries(itemDb)) {
+    if (entry?.buildsProduct) {
+      blueprintToProduct.set(productUn, entry.buildsProduct);
+    }
     const recipe = entry?.recipe;
     if (!recipe) continue;
     if (recipe.blueprintUniqueName) {
       blueprintToProduct.set(recipe.blueprintUniqueName, productUn);
+      blueprintToRecipe.set(recipe.blueprintUniqueName, recipe);
+    }
+    for (const variant of entry.recipeVariants ?? []) {
+      if (variant.blueprintUniqueName) {
+        blueprintToProduct.set(variant.blueprintUniqueName, productUn);
+        blueprintToRecipe.set(variant.blueprintUniqueName, variant);
+      }
     }
     for (const ing of recipe.ingredients || []) {
       if (ing?.uniqueName) ingredientSet.add(ing.uniqueName);
@@ -212,17 +223,22 @@ export function parseFoundry(
     };
   }
 
-  // Prefer the product recipe; unmapped standalone blueprints may carry their own.
+  // Match the exact blueprint variant first so multi-pack recipes report true yield.
   function resolveRecipeDetails(
     productUn: string | null,
     blueprintUn: string,
-  ): { ingredients: RecipeIngredient[]; buildPrice: number; buildTime: number } {
-    const src = (productUn && itemDb[productUn]?.recipe) || itemDb[blueprintUn]?.recipe || null;
-    if (!src) return { ingredients: [], buildPrice: 0, buildTime: 0 };
+  ): { ingredients: RecipeIngredient[]; buildPrice: number; buildTime: number; num: number } {
+    const src =
+      blueprintToRecipe.get(blueprintUn) ||
+      (productUn && itemDb[productUn]?.recipe) ||
+      itemDb[blueprintUn]?.recipe ||
+      null;
+    if (!src) return { ingredients: [], buildPrice: 0, buildTime: 0, num: 1 };
     return {
       ingredients: src.ingredients ?? [],
       buildPrice: typeof src.buildPrice === "number" ? src.buildPrice : 0,
       buildTime: typeof src.buildTime === "number" ? src.buildTime : 0,
+      num: typeof src.num === "number" && src.num > 0 ? src.num : 1,
     };
   }
 
@@ -241,6 +257,7 @@ export function parseFoundry(
       category: product.category,
       ingredients: details.ingredients,
       buildPrice: details.buildPrice,
+      num: details.num,
     });
   }
 
