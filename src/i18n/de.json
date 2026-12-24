@@ -3235,7 +3235,6 @@
   "goals.addResourceHint": "Setze ein Ziel für eine Ressource, die kein Bau braucht, etwa einen Helminth-Vorrat.",
   "goals.searchResource": "Ressource suchen...",
   "goals.defaultNote": "Das eingebaute Ziel baut jeden Gegenstand, den du weder gemeistert noch im Besitz hast. Speichere es als neue Konfiguration, um pro Ressource Extra hinzuzufügen oder Gegenstände zu wählen.",
-  "goals.onlyMissing": "Nur fehlende",
   "goals.colResource": "Ressource",
   "goals.colMissing": "Noch zu farmen",
   "goals.colTarget": "Ziel",
@@ -3380,5 +3379,9 @@
   "goals.importError.empty": "In dieser Datei wurden keine gültigen Konfigurationen gefunden.",
   "goals.exportedTableToast": "Ressourcentabelle als JSON exportiert.",
   "goals.exportedConfigToast": "Konfiguration als JSON exportiert.",
-  "goals.deleteConfirm": "Tracking-Konfiguration \"{name}\" löschen?"
+  "goals.deleteConfirm": "Tracking-Konfiguration \"{name}\" löschen?",
+  "goals.ringLabel": "Bereite Ressourcen",
+  "goals.sortCoverage": "Abdeckung",
+  "goals.refinedSubtext": "{count} veredelte Herstellung(en)",
+  "goals.statusToFarm": "Zu farmen"
 }

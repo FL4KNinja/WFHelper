@@ -3255,7 +3255,6 @@
   "goals.addResourceHint": "Set a target for a resource no build needs, such as a Helminth stockpile.",
   "goals.searchResource": "Find a resource...",
   "goals.defaultNote": "The built-in goal builds every item you have not mastered and do not own. Save it as a new config to add extra per resource or pick items.",
-  "goals.onlyMissing": "Only short",
   "goals.colResource": "Resource",
   "goals.colMissing": "Still to farm",
   "goals.colTarget": "Target",
@@ -3400,5 +3399,9 @@
   "goals.importError.empty": "No valid configs were found in this file.",
   "goals.exportedTableToast": "Exported resource table JSON.",
   "goals.exportedConfigToast": "Exported config JSON.",
-  "goals.deleteConfirm": "Delete tracking config \"{name}\"?"
+  "goals.deleteConfirm": "Delete tracking config \"{name}\"?",
+  "goals.ringLabel": "Resources ready",
+  "goals.sortCoverage": "Coverage",
+  "goals.refinedSubtext": "{count} refined craft(s)",
+  "goals.statusToFarm": "To farm"
 }
