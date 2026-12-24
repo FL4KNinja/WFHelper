@@ -3,7 +3,7 @@ import spots from "../../data/resourceFarmSpots.json";
 /** "meta" is the fastest known farm, "casual" a simpler one that needs less gear. */
 type FarmStyle = "meta" | "casual";
 
-interface FarmSpot {
+export interface FarmSpot {
   place: string;
   method: string;
   style: FarmStyle;
