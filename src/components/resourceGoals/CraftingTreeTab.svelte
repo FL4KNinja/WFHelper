@@ -3,8 +3,10 @@
   import ItemImage from "../ItemImage.svelte";
   import SearchBox from "../SearchBox.svelte";
   import SegmentedControl from "../SegmentedControl.svelte";
+  import SortControl from "../SortControl.svelte";
   import ThemedButton from "../ThemedButton.svelte";
   import ThemedPanel from "../ThemedPanel.svelte";
+  import type { SortDirection } from "../../types/filters.js";
   import { fallbackNameFromUniqueName } from "../../../config/shared/displayName.js";
   import { locale, tr as t } from "../../lib/i18n.js";
   import { itemLabel } from "../../lib/itemLabel.js";
@@ -16,6 +18,7 @@
   import type { ItemDbEntry } from "../../types/inventory.js";
 
   type TreeFilter = "all" | "toCraft" | "ready" | "auto" | "manual";
+  type RefinedSortKey = "crafts" | "needed" | "name";
 
   interface Props {
     result: RequirementResult;
@@ -39,6 +42,8 @@
 
   let search = $state("");
   let filter = $state<TreeFilter>("all");
+  let sortKey = $state<RefinedSortKey>("crafts");
+  let sortDir = $state<SortDirection>("desc");
   const expandedUsedBy = new SvelteSet<string>();
 
   const query = $derived(search.trim().toLowerCase());
@@ -76,16 +81,28 @@
     }),
   );
 
-  const visibleRefined = $derived(
-    result.refined.filter((row) => {
+  const sortOptions = $derived<ReadonlyArray<readonly [RefinedSortKey, string]>>([
+    ["crafts", $t("goals.colCrafts")],
+    ["needed", $t("goals.colNeeded")],
+    ["name", $t("common.name")],
+  ]);
+
+  const visibleRefined = $derived.by(() => {
+    const filtered = result.refined.filter((row) => {
       if (query && !label(row.uniqueName).toLowerCase().includes(query)) return false;
       if (filter === "toCraft") return row.crafts > 0;
       if (filter === "ready") return row.crafts > 0 && row.readyToCraft;
       if (filter === "auto") return row.autoUnits > 0;
       if (filter === "manual") return row.manualUnits > 0;
       return true;
-    }),
-  );
+    });
+    const sign = sortDir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      if (sortKey === "name") return sign * label(a.uniqueName).localeCompare(label(b.uniqueName));
+      if (sortKey === "needed") return sign * (a.needed - b.needed);
+      return sign * (a.crafts - b.crafts);
+    });
+  });
 
   const visibleParts = $derived(
     result.parts.filter((row) => {
@@ -134,7 +151,7 @@
 {/snippet}
 
 <div class="flex flex-col gap-4" data-crafting-tree-tab>
-  <ThemedPanel className="flex flex-wrap items-center gap-3 p-4">
+  <ThemedPanel className="view-sticky-filters flex flex-wrap items-center gap-3 p-4">
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-xs font-medium text-text-secondary">{$t("goals.prereqLabel")}</span>
       <SegmentedControl
@@ -145,6 +162,13 @@
       />
     </div>
     <SegmentedControl value={filter} options={filterOptions} onChange={(v) => (filter = v)} />
+    <SortControl
+      value={sortKey}
+      options={sortOptions}
+      direction={sortDir}
+      onSelect={(key) => (sortKey = key as RefinedSortKey)}
+      onToggleDirection={() => (sortDir = sortDir === "asc" ? "desc" : "asc")}
+    />
     <SearchBox bind:value={search} class="ml-auto min-w-[12rem] w-60" />
   </ThemedPanel>
 
