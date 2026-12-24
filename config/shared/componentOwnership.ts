@@ -3,12 +3,33 @@ import { BUILT_GEAR_COLLECTIONS } from "./gearCollections";
 interface InventoryItemWithType {
   ItemType?: unknown;
   ItemCount?: unknown;
+  Count?: unknown;
 }
 
 const DEFAULT_OWNED_COUNT = 1;
 
 /** Stacked slices carry a count; built gear is one row per copy. */
-const STACKED_COLLECTIONS = ["MiscItems", "Recipes"] as const;
+const STACKED_COLLECTIONS = [
+  "MiscItems",
+  "Recipes",
+  "Consumables",
+  "ShipDecorations",
+  "LevelKeys",
+  "QuestKeys",
+  "FusionTreasures",
+  "RawUpgrades",
+  "Upgrades",
+  "Arcanes",
+] as const;
+
+const NON_STACKED_COLLECTIONS = [
+  "WeaponSkins",
+  "Ships",
+  "Drones",
+  "CrewShipWeapons",
+  "CrewShipWeaponSkins",
+  "DrifterMelee",
+] as const;
 
 function entryItemType(entry: unknown): string {
   if (!entry || typeof entry !== "object") return "";
@@ -32,19 +53,20 @@ export function aggregateComponentOwnership(inventory: unknown): Map<string, num
     for (const entry of slice) {
       const itemType = entryItemType(entry);
       if (!itemType) continue;
-      const raw = (entry as InventoryItemWithType).ItemCount;
+      const item = entry as InventoryItemWithType;
+      const raw = item.ItemCount ?? item.Count;
       const count = typeof raw === "number" && Number.isFinite(raw) ? raw : DEFAULT_OWNED_COUNT;
+      if (count <= 0) continue;
       addOwned(owned, itemType, count);
     }
   }
 
-  // Built gear lives in its own collection and can be a recipe ingredient.
-  for (const key of BUILT_GEAR_COLLECTIONS) {
+  // Built gear and cosmetics are one row per copy; an ItemCount here is not a stack.
+  for (const key of [...BUILT_GEAR_COLLECTIONS, ...NON_STACKED_COLLECTIONS]) {
     const slice = slices[key];
     if (!Array.isArray(slice)) continue;
     for (const entry of slice) {
       const itemType = entryItemType(entry);
-      // One row is one copy here; an ItemCount on built gear is not a stack.
       if (itemType) addOwned(owned, itemType, 1);
     }
   }

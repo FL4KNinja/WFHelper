@@ -191,6 +191,38 @@ describe("renderer item lookup", () => {
     expect(lookup["/Lotus/Weapons/Thanotech/EntFistIncarnon/EntFistIncarnon"]?.incarnon).toBe(true);
     expect(lookup["/Lotus/Weapons/Tenno/Pistol/HeavyPistol"]?.incarnon).toBeUndefined();
   });
+
+  it("preserves recipeVariants and projects acquisition metadata to renderer lookup", () => {
+    const lookup = itemDb.getRendererLookup();
+
+    const largeEnergy = lookup["/Lotus/Types/Restoratives/SyndicateTeamEnergyTotem"];
+    expect(largeEnergy?.recipeVariants?.length).toBeGreaterThanOrEqual(2);
+    expect(largeEnergy?.recipeVariants?.map((v) => v.num).sort((a, b) => a - b)).toEqual([10, 100]);
+    expect(largeEnergy?.recipe?.num).toBe(10);
+
+    const cipher = lookup["/Lotus/Types/Restoratives/Cipher"];
+    expect(cipher?.recipeVariants?.map((v) => v.num).sort((a, b) => a - b)).toEqual([1, 10, 100]);
+    expect(cipher?.recipe?.num).toBe(10);
+
+    const brakk = lookup["/Lotus/Weapons/Grineer/Pistols/GrineerHandShotgun/GrineerHandCannon"];
+    expect(brakk?.recipe?.blueprintUniqueName).toMatch(/BrakkBlueprint$/);
+
+    const dragonNikana = lookup["/Lotus/Weapons/Tenno/Melee/Swords/KatanaAndWakizashi/LowKatana"];
+    expect(dragonNikana?.recipe?.blueprintUniqueName).toMatch(/ConvertKatanaBlueprint$/);
+
+    const hema = lookup["/Lotus/Weapons/ClanTech/Bio/InfestedLichPrimary"];
+    expect(hema?.dojoResearch).toBeUndefined();
+
+    const ignis = lookup["/Lotus/Weapons/Grineer/LongGuns/GrnFlameThrower/GrnFlameThrower"];
+    if (ignis) {
+      expect(ignis.dojoResearch).toBe(true);
+      expect(ignis.dojoLab).toBe("Chem Lab");
+    }
+
+    const marketFrame = lookup["/Lotus/Powersuits/Volt/Volt"];
+    expect(marketFrame?.dojoResearch).toBe(true);
+    expect(marketFrame?.dojoLab).toBe("Tenno Lab");
+  });
 });
 
 describe("relic drop sources against the bundled relic database", () => {

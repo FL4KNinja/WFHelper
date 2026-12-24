@@ -53,3 +53,51 @@ export function withoutFoundryPending<T extends InventorySlices>(
 
   return { ...data, Recipes: kept } as T;
 }
+
+interface PendingOutputLookupEntry {
+  buildsProduct?: string;
+  recipe?: { blueprintUniqueName?: string; num?: number };
+  recipeVariants?: Array<{ blueprintUniqueName?: string; num?: number }>;
+}
+
+/** Product uniqueName -> total output units currently building in PendingRecipes. */
+export function aggregatePendingOutputs(
+  inventory: InventorySlices | null | undefined,
+  itemDb: Readonly<Record<string, PendingOutputLookupEntry | undefined>>,
+): Map<string, number> {
+  const outputs = new Map<string, number>();
+  const pending = inventory?.PendingRecipes;
+  if (!Array.isArray(pending) || pending.length === 0) return outputs;
+
+  const byBlueprint = new Map<string, { productUn: string; num: number }>();
+  for (const [key, entry] of Object.entries(itemDb)) {
+    if (!entry) continue;
+    if (entry.buildsProduct && !byBlueprint.has(key)) {
+      byBlueprint.set(key, { productUn: entry.buildsProduct, num: 1 });
+    }
+    const recipe = entry.recipe;
+    if (recipe?.blueprintUniqueName) {
+      byBlueprint.set(recipe.blueprintUniqueName, {
+        productUn: key,
+        num: typeof recipe.num === "number" && recipe.num > 0 ? recipe.num : 1,
+      });
+    }
+    for (const variant of entry.recipeVariants ?? []) {
+      if (variant.blueprintUniqueName) {
+        byBlueprint.set(variant.blueprintUniqueName, {
+          productUn: key,
+          num: typeof variant.num === "number" && variant.num > 0 ? variant.num : 1,
+        });
+      }
+    }
+  }
+
+  for (const entry of pending) {
+    const bp = entryItemType(entry);
+    if (!bp) continue;
+    const resolved = byBlueprint.get(bp);
+    if (!resolved) continue;
+    outputs.set(resolved.productUn, (outputs.get(resolved.productUn) ?? 0) + resolved.num);
+  }
+  return outputs;
+}

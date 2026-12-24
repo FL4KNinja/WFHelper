@@ -46,4 +46,31 @@ describe("aggregateComponentOwnership counts built gear", () => {
     expect(owned.get(LEX_RECEIVER)).toBe(1);
     expect(owned.size).toBe(1);
   });
+
+  it("counts stacked and non-stacked cosmetic, ship, consumable, and tool collections", () => {
+    const owned = aggregateComponentOwnership({
+      WeaponSkins: [
+        { ItemType: "/Lotus/Upgrades/Skins/Volt/VoltHelmet", ItemCount: 5 },
+        { ItemType: "/Lotus/Upgrades/Skins/Volt/VoltHelmet" },
+      ],
+      Consumables: [{ ItemType: "/Lotus/Types/Restoratives/Cipher", ItemCount: 42 }],
+      Ships: [{ ItemType: "/Lotus/Types/Items/Ships/BlueSky" }],
+      ShipDecorations: [{ ItemType: "/Lotus/Types/Items/ShipDecos/FishTrophyA", ItemCount: 3 }],
+      Drones: [{ ItemType: "/Lotus/Types/Ship/BasicResourceDrone" }],
+      LevelKeys: [{ ItemType: "/Lotus/Types/Keys/DojoKey", ItemCount: 1 }],
+      QuestKeys: [{ ItemType: "/Lotus/Types/Keys/LimboQuest", ItemCount: 1 }],
+      FusionTreasures: [{ ItemType: "/Lotus/Types/Items/FusionTreasures/AmberStar", ItemCount: 9 }],
+      Arcanes: [{ ItemType: "/Lotus/Upgrades/CosmeticEnhancers/Utility/PaxCharge", ItemCount: 2 }],
+    });
+
+    expect(owned.get("/Lotus/Upgrades/Skins/Volt/VoltHelmet")).toBe(2);
+    expect(owned.get("/Lotus/Types/Restoratives/Cipher")).toBe(42);
+    expect(owned.get("/Lotus/Types/Items/Ships/BlueSky")).toBe(1);
+    expect(owned.get("/Lotus/Types/Items/ShipDecos/FishTrophyA")).toBe(3);
+    expect(owned.get("/Lotus/Types/Ship/BasicResourceDrone")).toBe(1);
+    expect(owned.get("/Lotus/Types/Keys/DojoKey")).toBe(1);
+    expect(owned.get("/Lotus/Types/Keys/LimboQuest")).toBe(1);
+    expect(owned.get("/Lotus/Types/Items/FusionTreasures/AmberStar")).toBe(9);
+    expect(owned.get("/Lotus/Upgrades/CosmeticEnhancers/Utility/PaxCharge")).toBe(2);
+  });
 });

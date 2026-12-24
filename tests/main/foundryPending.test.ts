@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { aggregateComponentOwnership } from "../../config/shared/componentOwnership";
-import { pendingRecipeCounts, withoutFoundryPending } from "../../config/shared/foundryPending";
+import {
+  aggregatePendingOutputs,
+  pendingRecipeCounts,
+  withoutFoundryPending,
+} from "../../config/shared/foundryPending";
 
 const HILDRYN = "/Lotus/Types/Recipes/WarframeRecipes/HildrynPrimeBlueprint";
 const FORMA = "/Lotus/Types/Recipes/Components/FormaBlueprint";
@@ -154,5 +158,27 @@ describe("aggregateComponentOwnership with foundry builds", () => {
     const owned = aggregateComponentOwnership(usable);
 
     expect(owned.has(HILDRYN)).toBe(false);
+  });
+});
+
+describe("aggregatePendingOutputs", () => {
+  it("resolves exact variant yields for pending recipes", () => {
+    const PIZZA = "/Lotus/Types/Restoratives/SyndicateTeamEnergyTotem";
+    const BP10 = "/Lotus/Types/Recipes/Consumables/SyndicateTeamEnergyTenPackBlueprint";
+    const BP100 = "/Lotus/Types/Recipes/Consumables/LargeHundredTeamEnergyBlueprint";
+    const outputs = aggregatePendingOutputs(
+      { PendingRecipes: [{ ItemType: BP10 }, { ItemType: BP100 }] },
+      {
+        [PIZZA]: {
+          recipe: { blueprintUniqueName: BP10, num: 10 },
+          recipeVariants: [
+            { blueprintUniqueName: BP10, num: 10 },
+            { blueprintUniqueName: BP100, num: 100 },
+          ],
+        },
+      },
+    );
+
+    expect(outputs.get(PIZZA)).toBe(110);
   });
 });
