@@ -157,6 +157,7 @@ export function getDojoCatalog(): DojoCatalogPayload {
       ? resolveNamePair(nameKey, englishDict, fallback, localizing)
       : { name: fallback };
     const icons = resolveIcons(backdrop?.icon ?? deco?.icon ?? item.icon, resultType);
+    const hex = colour ? hexFromValue(colour.colour?.value) : undefined;
     const entry: DojoCatalogEntry = {
       key,
       kind: "research",
@@ -168,7 +169,7 @@ export function getDojoCatalog(): DojoCatalogPayload {
       time: typeof item.time === "number" ? item.time : 0,
       ingredients: mapIngredients(item.ingredients),
       lab: colour ? "Pigments" : backdrop ? "Skyboxes" : inferResearchLab(key, names.name),
-      ...(colour ? { isPigment: true as const, colourHex: hexFromValue(colour.colour?.value) } : {}),
+      ...(colour ? { isPigment: true as const, ...(hex ? { colourHex: hex } : {}) } : {}),
       ...(backdrop ? { isBackdrop: true as const } : {}),
     };
     entries.push(entry);
