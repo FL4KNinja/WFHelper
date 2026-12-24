@@ -15,6 +15,7 @@ import {
   isKeptResource,
   type BuildTarget,
 } from "../../../src/lib/resourceGoals/requirements.js";
+import { buildCatalogIndex } from "../../../src/lib/resourceGoals/taxonomy.js";
 import type { ItemDbEntry, RecipeData } from "../../../src/types/inventory.js";
 
 const FERRITE = "/Lotus/Types/Items/MiscItems/Ferrite";
@@ -313,6 +314,85 @@ describe("computeRequirements", () => {
     const incRes = computeRequirements([{ uniqueName: ADAPTER, count: 1 }], items, new Map());
     expect(incRes.parts.some((p) => p.uniqueName === UNLOCKER)).toBe(true);
     expect(row(incRes, SALVAGE)?.needed).toBe(10);
+  });
+
+  it("reserves one copy of a kept weapon across multiple consuming upgrades", () => {
+    const TWIN_B = "/Lotus/Weapons/Tenno/Pistol/TwinTestPistolB";
+    const items = db({
+      [TWIN]: recipe([[PISTOL, 1]]),
+      [TWIN_B]: recipe([[PISTOL, 1]]),
+      [PISTOL]: recipe([[FERRITE, 100]]),
+      [FERRITE]: null,
+    });
+    // owned=2, keep: first upgrade takes 1 spare, second must craft 1 fresh so 1 stays reserved.
+    const res = computeRequirements(
+      [
+        { uniqueName: TWIN, count: 1 },
+        { uniqueName: TWIN_B, count: 1 },
+      ],
+      items,
+      new Map([[PISTOL, 2]]),
+      {
+        masteredSet: new Set([PISTOL]),
+        prerequisiteWeapons: "keep",
+      },
+    );
+    expect(row(res, FERRITE)?.needed).toBe(100);
+    expect(res.prerequisites[0]).toMatchObject({
+      uniqueName: PISTOL,
+      needed: 2,
+      owned: 2,
+      kept: true,
+      consumed: 1,
+      toCraft: 1,
+    });
+  });
+
+  it("uses exact selected recipe variant for multi-pack consumables like Cipher x1 vs x100", () => {
+    const CIPHER = "/Lotus/Types/Restoratives/Cipher";
+    const CIPHER_1_BP = "/Lotus/Types/Recipes/Consumables/CipherBlueprint";
+    const CIPHER_100_BP = "/Lotus/Types/Recipes/Consumables/Cipher100Blueprint";
+    const v1 = recipe(
+      [
+        [FERRITE, 400],
+        [SALVAGE, 400],
+      ],
+      { blueprintUniqueName: CIPHER_1_BP, buildPrice: 100, num: 1 },
+    );
+    const v100 = recipe(
+      [
+        [FERRITE, 36000],
+        [SALVAGE, 36000],
+      ],
+      { blueprintUniqueName: CIPHER_100_BP, buildPrice: 9000, num: 100 },
+    );
+    const items: Record<string, ItemDbEntry> = {
+      [CIPHER]: { name: "Cipher", recipe: v1, recipeVariants: [v1, v100] },
+      [CIPHER_1_BP]: { name: "Cipher Blueprint", buildsProduct: CIPHER },
+      [CIPHER_100_BP]: { name: "Cipher x100 Blueprint", buildsProduct: CIPHER },
+      [FERRITE]: { name: "Ferrite" },
+      [SALVAGE]: { name: "Salvage" },
+    };
+    const catalog = buildCatalogIndex(items, null);
+    const res1 = computeRequirements(
+      [{ uniqueName: CIPHER_1_BP, count: 2, sourceKind: "manual" }],
+      items,
+      new Map(),
+      { catalog },
+    );
+    expect(res1.refined).toHaveLength(0);
+    expect(row(res1, FERRITE)?.needed).toBe(800);
+    expect(res1.credits).toBe(200);
+
+    const res100 = computeRequirements(
+      [{ uniqueName: CIPHER_100_BP, count: 2, sourceKind: "manual" }],
+      items,
+      new Map(),
+      { catalog },
+    );
+    expect(res100.refined).toHaveLength(0);
+    expect(row(res100, FERRITE)?.needed).toBe(72000);
+    expect(res100.credits).toBe(18000);
   });
 
   it("fixes isKeptResource for expandable Forma/Potatoes/Lenses and opt-in conversions", () => {

@@ -205,8 +205,6 @@ interface Engine {
   budget: Map<string, number>;
   /** Pending built copies remaining for parts/gear after prior deductions. */
   pendingBudget: Map<string, number>;
-  /** One-copy reserve already held back for kept masterable weapons. */
-  keptReserved: Set<string>;
   direct: Map<string, number>;
   refinedAuto: Map<string, number>;
   refinedManual: Map<string, number>;
@@ -281,22 +279,14 @@ function takeBuilt(engine: Engine, uniqueName: string, wanted: number): {
       return { used: 0, ownedRaw: owned, pendingRaw: pending, mastered: false, kept };
     }
     const total = owned + pending;
-    let reservable = total;
-    if (kept && !engine.keptReserved.has(uniqueName) && total > 0) {
-      engine.keptReserved.add(uniqueName);
-      reservable = Math.max(0, total - 1);
-    }
+    const reservable = kept ? Math.max(0, total - 1) : total;
     const used = consumeFromBudgets(engine, aliases, Math.min(wanted, reservable));
     return { used, ownedRaw: owned, pendingRaw: pending, mastered: true, kept };
   }
 
   // Legacy callers without masteredSet (e.g. simple unit tests) still draw down owned copies.
   const total = owned + pending;
-  let reservable = total;
-  if (isGear && kept && !engine.keptReserved.has(uniqueName) && total > 0) {
-    engine.keptReserved.add(uniqueName);
-    reservable = Math.max(0, total - 1);
-  }
+  const reservable = isGear && kept ? Math.max(0, total - 1) : total;
   const used = consumeFromBudgets(engine, aliases, Math.min(wanted, reservable));
   return { used, ownedRaw: owned, pendingRaw: pending, mastered, kept };
 }
@@ -552,10 +542,22 @@ function settleRefined(engine: Engine): RefinedCraftRow[] {
   });
 }
 
+const STANDALONE_REFINED_PATHS = [
+  /\/Types\/Items\/Gems\//i,
+  /\/Types\/Items\/Research\//i,
+  /\/Types\/Game\/KubrowPet\//i,
+  /\/Types\/Items\/Eidolon\//i,
+  /\/Upgrades\/Focus\//i,
+];
+
 function isStandaloneRefined(uniqueName: string, itemDb: Record<string, ItemDbEntry>): boolean {
   if (isGearOrPart(uniqueName)) return false;
   if (isKeptResource(uniqueName)) return false;
-  return Boolean(itemDb[uniqueName]?.recipe);
+  if (!itemDb[uniqueName]?.recipe) return false;
+  return (
+    EXPANDABLE_MISC_EXACT.has(uniqueName) ||
+    STANDALONE_REFINED_PATHS.some((path) => path.test(uniqueName))
+  );
 }
 
 /** Resources, refined crafts, prerequisites, and credits for every target. */
@@ -577,7 +579,6 @@ export function computeRequirements(
     clanTier: options.clanTier ?? "ghost",
     budget: new Map(ownership),
     pendingBudget: new Map(options.pendingOutputs ?? []),
-    keptReserved: new Set(),
     direct: new Map(),
     refinedAuto: new Map(),
     refinedManual: new Map(),
@@ -616,7 +617,8 @@ export function computeRequirements(
     }
 
     const visited = new Set<string>([resolved.resultKey]);
-    buildUnits(engine, resolved.resultKey, resolved.recipe, target.count, 0, source, visited);
+    const units = target.count * Math.max(1, resolved.recipe.num || 1);
+    buildUnits(engine, resolved.resultKey, resolved.recipe, units, 0, source, visited);
   }
 
   const directBeforeCrafting = new Map(engine.direct);
