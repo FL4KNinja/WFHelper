@@ -135,6 +135,17 @@ describe("CI range fallback", () => {
 
     expect(runCheck(COMMIT_CHECK, ["--ci"], cwd, env).status).toBe(1);
   });
+
+  it("falls back to HEAD when the push base is missing", () => {
+    const cwd = initRepo();
+    const env = {
+      BASE_REF: "",
+      BEFORE_SHA: "1234567890abcdef1234567890abcdef12345678",
+      DEFAULT_BRANCH: "main",
+    };
+
+    expect(runCheck(COMMIT_CHECK, ["--ci"], cwd, env).status).toBe(0);
+  });
 });
 
 describe("git hook environment", () => {
